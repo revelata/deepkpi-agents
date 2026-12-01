@@ -8,7 +8,7 @@ description: >
   off ARPU (revenue ÷ users). By the time this build runs, the shared KPI
   inventory is known and the customer (user) roll-forward has already been laid
   down by `customerRollForward/customerRollForward.md`. Receives the resolved
-  `company_id`, official company name, workbook path, the shared KPI inventory,
+  `company_id`, official company name, the build directory, the shared KPI inventory,
   the KPIs that satisfied the ARPU criteria, and the row addresses of the
   customer roll-forward's consolidated `EOP` (and any bucket `EOP`s). First
   isolates which revenue the ARPU × Users identity covers and decides Case A
@@ -18,10 +18,9 @@ description: >
   historical = revenue ÷ EOP users, projection = prior year × (1 + its YoY % driver)) and a Revenue block
   (ARPU × Users → Total Revenue), plus any non-ARPU streams, all collected into a
   consolidated revenue table that foots to reported total revenue. Pulls series
-  via `search_kpis` from the shared inventory; format per
-  ../../../../_common/revelata-excel-styling-rules.md (one row per series, derived
-  cells as live formulas) EXCEPT for time scope (last 4 fiscal years), which this
-  build overrides. Sections: §1 isolate the ARPU-driven revenue + Case A/B, §2
+  via `search_kpis` from the shared inventory; composes rows for `render_model`
+  (one row per series, derived cells as live formulas); time scope is the last 4
+  fiscal years. Sections: §1 isolate the ARPU-driven revenue + Case A/B, §2
   Unit Economics (ARPU), §3 Revenue (ARPU × Users), §4 non-ARPU revenue streams,
   §5 consolidated revenue + foot, §6 worked example, Projections, §7 downstream
   handoff.
@@ -60,8 +59,8 @@ must **not** be re-litigated:
    counts already present** — it does not re-derive them.
 
 **Inputs expected from the router:** resolved `company_id`, official company name,
-the path to the scaffold workbook (with the customer / user roll-forward already
-laid down), the **shared KPI inventory** from the orchestrator, the router's note
+the build directory (`model.json` and the stage outputs, with the customer / user
+roll-forward already laid down), the **shared KPI inventory** from the orchestrator, the router's note
 of which KPIs satisfied the ARPU criteria (the user-count series and the
 revenue series), and the **row addresses** of the customer roll-forward's
 consolidated `EOP` (and each bucket `EOP`, if the roll-forward was built with a
@@ -70,18 +69,16 @@ breakdown) so this build can reference them without re-deriving anything.
 **Data source:** deepKPI only — see `../../../../_common/data-source-rules.md`. On
 failure, follow `../../../../_common/connection-failure.md`.
 
-**Formatting:** follow `../../../../_common/revelata-excel-styling-rules.md` and build
-with the **xlsx** skill. All conventions there apply here — the four-column label
-system (Col A hidden deepKPI string, Col B hidden index, Col C display label, Col D
-units tag, Col E onward data), one row per distinct series, deepKPI-sourced values
-as pale-green hyperlinked input cells, and **every** total / derived cell as a live
-`=` formula (never a hardcoded number) — **except** for the **time scope**, which
-this build overrides per the "Time scope" section below.
+**Rows and rendering:** this build composes rows for `render_model`
+(`../../../render-tool.md`), and the server styles the sheet per
+`../../../../_common/revelata-excel-styling-rules.md`. The rows follow these rules: the
+four-column label system (Col A hidden deepKPI string, Col B hidden index, Col C display
+label, Col D units tag, Col E onward data), one row per distinct series, deepKPI-sourced
+values as pale-green hyperlinked input cells, and **every** total / derived cell as a
+live `=` formula (never a hardcoded number). The **time scope** is set in the
+"Time scope" section below.
 
-## Time scope (overrides the common styling rules)
-
-This rule **overrides** the corresponding convention in
-`../../../../_common/revelata-excel-styling-rules.md` for this build:
+## Time scope
 
 - **Time scope — historical window = last 4 fiscal years.** Limit the historical
   columns to the **four most recent fiscal years** for which deepKPI has data
@@ -350,7 +347,7 @@ that the router laid down:
   time this build runs the populations agree; if they do not, stop and return
   `OUT OF ORDER — customer roll-forward population` to the router rather than
   papering over the mismatch.
-- **Inputs vs. formulas (unchanged from the styling rules).** Only values taken
+- **Inputs vs. formulas.** Only values taken
   straight from deepKPI (reported covered revenue / reported bucket revenue, any
   reported ARPU carried as a memo, the reported non-ARPU streams, and reported total
   revenue) are **input cells** (pale-green fill, dark-blue
@@ -360,31 +357,17 @@ that the router laid down:
   check. Never hardcode a computed number.
 - **Label / comment / spacing discipline.** Col C labels are **plain descriptive
   text**; the operand recipe for each formula row goes in a **cell comment on the
-  Col C label cell** (author `ARPU Build`), not in the visible label. **Indent with
-  the cell's own indentation, never with leading spaces.** Set the indent through the
-  cell alignment (openpyxl `Alignment(indent=1)` for one level, `Alignment(indent=2)`
-  for two) and keep the Col C label string itself flush-left with **no leading
-  spaces** — leading spaces get caught under the block-header underline (and any cell
-  underline), rendering as an underlined blank run at the start of the cell, which is
-  exactly the artifact a real indent avoids. **Block headers are bold + underlined and
-  indented once** (`indent=1`); **main line items sit one level deeper** (`indent=2`),
-  and a block's total (`Revenue from <Stream>`, `Total Revenue`) returns to `indent=1`,
-  bold; **memos sit at the items' level and a trend row one level deeper than the line
-  it belongs to** — the renderer sets every data row's indent from its kind (styling
-  rules). Blocks are separated
+  Col C label cell**, not in the visible label. **A label never begins with
+  spaces:** the Col C label string itself stays flush-left with **no leading
+  spaces**, and a label that begins with one is reported as an `indent` finding.
+  **Block headers are
+  indented once** (indent level 1); a block's total (`Revenue from <Stream>`,
+  `Total Revenue`) is
+  bold; the renderer sets every data row's indent from its kind. Blocks are separated
   by **one blank spacer row**.
-- **Border discipline (whole sheet).** **Never use a double-lined border anywhere.**
-  Every subtotal / total row (e.g. `Total Revenue`, each bucket revenue total row)
-  is marked with a **single-lined "sum bar"** — a thin top border applied **only
-  across the data columns (Col E onward)**, never a double line and never a bottom
-  border on the row above. Total rules never run through the label columns (Col A–D).
-  Reserve the **font underline** (`Font(underline="single")`) for **block / section
-  headers**; total rows are **bold only** (no label underline) — their total is
-  conveyed by the single-lined sum bar across the data columns. The customer / user
-  roll-forward's **`EOP` (total-payer end-of-period) row** that this build sits
-  beneath and references is treated the same way: it carries a **single-lined sum bar**
-  (thin top border) applied **only across the data columns (Col E onward)** — never
-  through the label / row-header columns (Col A–D), and never a double line.
+- **Totals and the sum bar.** Every subtotal / total row (e.g. `Total
+  Revenue`, each bucket revenue total row) is marked with a **sum bar**. Total rows
+  are **bold**; their total is conveyed by the sum bar.
 - **Number format and units.** Storage, the number-format strings, and the tag grammar
   come from `../../../../_common/revelata-excel-units-and-scale.md`, and every row's
   family follows from that file's Rule 4 — an input row's from its deepKPI `unit` field,
@@ -420,15 +403,14 @@ that the router laid down:
 - **Reading the layout blocks (§2.2, §3.2, §4.2, §5.2).** Each row's annotation has two
   columns, left to right: the **Col D units tag in parentheses** — `(USD in <scale>)`
   and `(users, in <scale>)` mean the scale is set as described above; every other tag is
-  written as it goes in the cell — and the note in **square brackets**: the row's real
-  cell indent, then `deepKPI INPUT …` for a pulled value, `FORMULA …` for a computed
-  row, the projection treatment, and styling (`bold`, `SUM-BAR`, `italic`). Block
+  written as it goes in the cell — and the note in **square brackets**: for a header
+  its level, otherwise `deepKPI INPUT …` for a pulled value, `FORMULA …` for a computed
+  row, the projection treatment, and any row-kind marker (`bold`, `SUM-BAR`, `italic`). Block
   headers, stream header rows and the `YoY %` label-only rows carry no
   tag.
 - **Memo rows stay visible.** Every **memo** line item (e.g. `Reported ARPU (memo)` in
   §2, `Memo: components − Total (must = 0)` / `Memo: ARPU-revenue mix` in §5) is an
-  ordinary visible italic row; no row on the sheet is hidden or collapsed (styling
-  rules).
+  ordinary visible italic row; no row on the sheet is hidden or collapsed.
 - **Blank row above a full `YoY %` section.** When a `YoY %` block is a **full section** — a `YoY %` header followed by its
   own line items (and, where present, a total) that mirror the block above it — leave
   **one blank spacer row immediately above** the `YoY %` header, so it
@@ -437,8 +419,8 @@ that the router laid down:
   `YoY %` is a **single one-line trend** sitting directly under its line
   item (e.g. a one-row KPI `Users / Total Users / YoY %`, or the single
   `YoY %` row beneath a `Total Revenue` in §3/§4) — those stay flush
-  with no blank row above. This rule governs only the blank spacer row; all other
-  indentation, bold, underline, and sum-bar conventions are unchanged.
+  with no blank row above. This rule governs only the blank spacer row; the
+  bold and sum-bar conventions are unchanged.
 
 The sub-sections below specify each component cell-by-cell. Build them in order; do
 not add revenue lines outside this framework.
@@ -500,31 +482,31 @@ Do **not** leave the base-year ARPU blank.
 **Case A (single ARPU):**
 
 ```
-  Unit Economics                                                              [indent once; bold + underlined block header]
-  ARPU                                                (USD per user)          [indent once; historical: FORMULA = §3 Total Revenue ÷ Total EOP Users; projection: FORMULA = prior col × (1 + YoY %)]
-    Reported ARPU (memo)                              (USD per user)          [indent twice; deepKPI INPUT — optional; only if a company-reported ARPU exists; label uses the issuer's term (ARPP, ARPPU) where it has one; italic memo cross-check]
+  Unit Economics                                                              [indent once; block header]
+  ARPU                                                (USD per user)          [historical: FORMULA = §3 Total Revenue ÷ Total EOP Users; projection: FORMULA = prior col × (1 + YoY %)]
+    Reported ARPU (memo)                              (USD per user)          [deepKPI INPUT — optional; only if a company-reported ARPU exists; label uses the issuer's term (ARPP, ARPPU) where it has one; italic memo cross-check]
   [blank spacer row]                                   (one blank row above the full YoY % section)
-  YoY %                                                        [indent once; bold + underlined label-only row — no data]
-    ARPU                                              (%)                     [indent twice; FORMULA = this col ÷ prior col − 1 in history; projection DRIVER; italic; base col dash]
+  YoY %                                                        [indent once; label-only row — no data]
+    ARPU                                              (%)                     [FORMULA = this col ÷ prior col − 1 in history; projection DRIVER; italic; base col dash]
 ```
 
 **Case B (multiple ARPU buckets):**
 
 ```
-  Unit Economics                                                              [indent once; bold + underlined block header]
-  ARPU — <Bucket 1>                                   (USD per user)          [indent once; historical: FORMULA = Bucket 1 revenue ÷ Bucket 1 EOP Users; projection: FORMULA = prior col × (1 + YoY %)]
-  ARPU — <Bucket 2>                                   (USD per user)          [indent once; historical: FORMULA = Bucket 2 revenue ÷ Bucket 2 EOP Users; projection: FORMULA = prior col × (1 + YoY %)]
+  Unit Economics                                                              [indent once; block header]
+  ARPU — <Bucket 1>                                   (USD per user)          [historical: FORMULA = Bucket 1 revenue ÷ Bucket 1 EOP Users; projection: FORMULA = prior col × (1 + YoY %)]
+  ARPU — <Bucket 2>                                   (USD per user)          [historical: FORMULA = Bucket 2 revenue ÷ Bucket 2 EOP Users; projection: FORMULA = prior col × (1 + YoY %)]
   [blank spacer row]                                   (one blank row above the full YoY % section)
-  YoY %                                                        [indent once; bold + underlined label-only row — no data]
-    ARPU — <Bucket 1>                                 (%)                     [indent twice; FORMULA = this col ÷ prior col − 1 in history; projection DRIVER; italic; base col dash]
-    ARPU — <Bucket 2>                                 (%)                     [indent twice; FORMULA = this col ÷ prior col − 1 in history; projection DRIVER; italic; base col dash]
+  YoY %                                                        [indent once; label-only row — no data]
+    ARPU — <Bucket 1>                                 (%)                     [FORMULA = this col ÷ prior col − 1 in history; projection DRIVER; italic; base col dash]
+    ARPU — <Bucket 2>                                 (%)                     [FORMULA = this col ÷ prior col − 1 in history; projection DRIVER; italic; base col dash]
 ```
 
 One blank spacer row sits **above** the `YoY %` sub-section (it is a
 full `YoY %` section — a header with its own per-ARPU trend lines — so
 it takes the blank-row-above rule from the shared conventions); there are no other
-blank rows within the block, and one blank spacer row follows it. `YoY %` is a **bold, underlined label-only** row (no data in any period column); its per-ARPU trend
-lines are indented twice beneath it. Number formats follow each row's Col D tag. In
+blank rows within the block, and one blank spacer row follows it. `YoY %` is a **label-only** row (no data in any period column); its per-ARPU trend
+lines sit beneath it. Number formats follow each row's Col D tag. In
 Case B, the ARPU bucket
 order **matches** the customer roll-forward's bucket order (and §3's revenue-bucket
 order).
@@ -540,7 +522,7 @@ bucket) `EOP` cell in column X.
 | `ARPU` *(Case A)* | DATA_DEPENDENT | `(USD per user)` | historical: `= <§3 total (Revenue from <Stream> / Total Revenue), this col> ÷ <Total EOP Users, this col>`; **projection:** `= <prior col ARPU> × (1 + <ARPU YoY %, this col>)` | `"Historical backsolve: covered revenue ÷ EOP users. Projection: prior year × (1 + the YoY % driver). EOP basis; covered revenue only."` |
 | `ARPU — <Bucket n>` *(Case B)* | | `(USD per user)` | historical: `= <§3 Revenue — Bucket n, this col> ÷ <Bucket n EOP Users, this col>`; **projection:** `= <prior col> × (1 + <this bucket's YoY %, this col>)` | `"Historical backsolve: bucket revenue ÷ bucket EOP users. Projection: prior year × (1 + the bucket's YoY % driver)."` |
 | `Reported ARPU (memo)` *(optional; `ARPU` replaced by the issuer's own term where it has one, e.g. `Reported ARPP (memo)`)* | DATA_DEPENDENT | `(USD per user)` | deepKPI **input** — company-reported ARPU, if disclosed | *(no comment — input memo; cross-check vs derived ARPU; the average-vs-EOP / annualization basis gap is the §2.1 Notes line)* |
-| `YoY %` (label row) | | — | dash (no value) | `"Label row; heads the per-ARPU YoY trend lines. No values."` |
+| `YoY %` (label row) | | — | no cell (no value) | `"Label row; heads the per-ARPU YoY trend lines. No values."` |
 | `ARPU` / `ARPU — <Bucket n>` (under YoY %) | | `(%)` | base col: dash; historical: `= <this col ARPU> ÷ <prior col ARPU> − 1`; **projection: DRIVER** (red/dashed), seeded per **Projections** | `"ARPU growth, YoY. Historical: derived. Projection: the driver — ARPU compounds off it."` |
 
 - The `ARPU` line references **§3's Total Revenue** (Case A) or **§3's bucket
@@ -570,7 +552,7 @@ using it even as a memo.
       does not replace the derived line.
 - [ ] In Case B, the ARPU bucket set and order match the roll-forward buckets and
       §3's revenue buckets.
-- [ ] After recalculation, **zero formula errors**.
+- [ ] `render_model` returns empty `cell_errors` (**zero formula errors**).
 
 ---
 
@@ -610,27 +592,26 @@ source and the other references it:
 **Case A:**
 
 ```
-  Revenue                                                                     [indent 1; bold + underlined block header]
-    ARPU                                                (USD per user)          [indent 2; FORMULA = §2 Unit Economics ARPU, this col]
-    Users                                               (users, in <scale>)     [indent 2; FORMULA = customer roll-forward consolidated EOP, this col]
-  Revenue from <Stream>                               (USD in <scale>)        [indent 1, bold; SUM-BAR; label per §1.2 (`Total Revenue` only when covers-all); historical: deepKPI INPUT — the reported revenue of the ARPU-driven business; projection: FORMULA = ARPU × Users]
-    YoY %                              (%)                     [indent 2; FORMULA = this col ÷ prior col − 1; italic; base col dash]
+  Revenue                                                                     [indent 1; block header]
+    ARPU                                                (USD per user)          [FORMULA = §2 Unit Economics ARPU, this col]
+    Users                                               (users, in <scale>)     [FORMULA = customer roll-forward consolidated EOP, this col]
+  Revenue from <Stream>                               (USD in <scale>)        [bold; SUM-BAR; label per §1.2 (`Total Revenue` only when covers-all); historical: deepKPI INPUT — the reported revenue of the ARPU-driven business; projection: FORMULA = ARPU × Users]
+    YoY %                              (%)                     [FORMULA = this col ÷ prior col − 1; italic; base col dash]
 ```
 
 **Case B:**
 
 ```
-  Revenue                                                                     [indent 1; bold + underlined block header]
-    Revenue — <Bucket 1>                                (USD in <scale>)        [indent 2; historical: deepKPI INPUT — reported bucket revenue; projection: FORMULA = §2 ARPU — Bucket 1 × Bucket 1 EOP Users]
-    Revenue — <Bucket 2>                                (USD in <scale>)        [indent 2; historical: deepKPI INPUT — reported bucket revenue; projection: FORMULA = §2 ARPU — Bucket 2 × Bucket 2 EOP Users]
-  Revenue from <Stream>                               (USD in <scale>)        [indent 1, bold; SUM-BAR; label per §1.2 (`Total Revenue` only when covers-all); FORMULA = SUM(bucket revenue rows) in both halves]
-    YoY %                              (%)                     [indent 2; FORMULA = this col ÷ prior col − 1; italic; base col dash]
+  Revenue                                                                     [indent 1; block header]
+    Revenue — <Bucket 1>                                (USD in <scale>)        [historical: deepKPI INPUT — reported bucket revenue; projection: FORMULA = §2 ARPU — Bucket 1 × Bucket 1 EOP Users]
+    Revenue — <Bucket 2>                                (USD in <scale>)        [historical: deepKPI INPUT — reported bucket revenue; projection: FORMULA = §2 ARPU — Bucket 2 × Bucket 2 EOP Users]
+  Revenue from <Stream>                               (USD in <scale>)        [bold; SUM-BAR; label per §1.2 (`Total Revenue` only when covers-all); FORMULA = SUM(bucket revenue rows) in both halves]
+    YoY %                              (%)                     [FORMULA = this col ÷ prior col − 1; italic; base col dash]
 ```
 
 Zero blank rows within the block; one blank spacer row after it. The §3 total
 (`Revenue from <Stream>`, or `Total Revenue` when covers-all — §1.2) carries a
-**single-lined sum bar** (thin top border) across the data columns and is
-**bold**; there is **no** double border and **no** label underline. Revenue rows are the
+**sum bar** and is **bold**. Revenue rows are the
 **money** family; the `Users` row (Case A) is a **count** whose display scale follows
 the coherence requirement in the **Number format and units** bullet above — not the
 roll-forward's unit by default; the `ARPU` row (Case A) is **per-unit money**.
@@ -667,7 +648,7 @@ by.`
 ### 3.4 — Pre-delivery checklist (Revenue)
 
 - [ ] **Case A:** `Total Revenue` is the reported covered-revenue deepKPI input in
-      the historical columns (bold, single-lined sum bar); `ARPU` and `Users` are
+      the historical columns (bold, sum bar); `ARPU` and `Users` are
       live links to §2 and the roll-forward.
 - [ ] **Case B:** each `Revenue — Bucket n` is the reported bucket input historically;
       `Total Revenue = SUM(buckets)` and ties to reported total covered revenue every
@@ -677,7 +658,7 @@ by.`
       the same reported revenue and users.
 - [ ] No circular reference (one side sources, the other references, in each half).
 - [ ] `YoY %` is a live formula (dash in the base column).
-- [ ] After recalculation, **zero formula errors**, and ARPU values look
+- [ ] `render_model` returns empty `cell_errors` (**zero formula errors**), and ARPU values look
       economically sane (positive, same order of magnitude across years — a wild ARPU
       flags a user-count or revenue-numerator problem upstream).
 
@@ -716,32 +697,32 @@ construction**.
 
 ### 4.2 — Layout
 
-**There is NO oversized `Non-ARPU Revenue` section header.** Each non-ARPU stream is
-its own small block, laid out exactly like the §2 / §3 blocks: a bold + underlined
+**There is NO `Non-ARPU Revenue` section header.** Each non-ARPU stream is
+its own small block, laid out exactly like the §2 / §3 blocks: a
 header row bearing the stream name (label only — no data), then the
 stream's value row, then its `YoY %` row. Blocks are separated by
 **one blank spacer row**.
 
 ```
-  <Stream 1 name>                                                             [indent 1; bold + underlined block header — label only — no data]
-    Revenue from <Stream 1 name>                        (USD in <scale>)        [indent 2; deepKPI INPUT historical; projection: = prior col × (1 + YoY %)]
-      YoY %                              (%)                     [indent 3; FORMULA historical = this col ÷ prior col − 1; driver in projection; italic]
+  <Stream 1 name>                                                             [indent 1; block header — label only — no data]
+    Revenue from <Stream 1 name>                        (USD in <scale>)        [deepKPI INPUT historical; projection: = prior col × (1 + YoY %)]
+      YoY %                              (%)                     [FORMULA historical = this col ÷ prior col − 1; driver in projection; italic]
 
-  <Stream 2 name>                                                             [indent 1; bold + underlined block header — label only]
-    Revenue from <Stream 2 name>                        (USD in <scale>)        [indent 2; deepKPI INPUT historical; projection: = prior col × (1 + YoY %)]
-      YoY %                              (%)                     [indent 3; FORMULA historical; driver in projection]
+  <Stream 2 name>                                                             [indent 1; block header — label only]
+    Revenue from <Stream 2 name>                        (USD in <scale>)        [deepKPI INPUT historical; projection: = prior col × (1 + YoY %)]
+      YoY %                              (%)                     [FORMULA historical; driver in projection]
 
-  Other                                                                       [indent 1; bold + underlined block header — label only; only if streams don't exhaust]
-    Other Revenue                                       (USD in <scale>)        [indent 2; FORMULA residual historical = Total − covered revenue − Σ streams; projection: = the driver row beneath × (covered revenue + Σ named streams), this col]
-      Other Revenue — % of modeled revenue                (% of modeled revenue)  [indent 3; FORMULA historical = Other Revenue ÷ (covered revenue + Σ named streams); DRIVER in projection (the default seed: guided, else the latest year, then flat); visible]
+  Other                                                                       [indent 1; block header — label only; only if streams don't exhaust]
+    Other Revenue                                       (USD in <scale>)        [FORMULA residual historical = Total − covered revenue − Σ streams; projection: = the driver row beneath × (covered revenue + Σ named streams), this col]
+      Other Revenue — % of modeled revenue                (% of modeled revenue)  [italic; FORMULA historical = Other Revenue ÷ (covered revenue + Σ named streams); DRIVER in projection (the default seed: guided, else the latest year, then flat); visible]
 ```
 
-Each stream's header row is **bold + underlined, indent once** (no data values) and
+Each stream's header row is **indented once** (no data values) and
 carries the stream's name as the issuer captions it; the value row beneath it is a
-plain **indent-once** row labeled `Revenue from <Stream>` — the same label the §5
+plain row labeled `Revenue from <Stream>` — the same label the §5
 consolidated table uses when it restates the row — (no bold, no sum bar — a stream
 is a single reported figure, not a sum); the `YoY %` row is
-**indent twice**, italic, immediately beneath (no blank row above). The residual
+italic, immediately beneath (no blank row above). The residual
 block, when needed, is headed `Other` with the value row `Other Revenue`. One blank
 spacer row separates one stream's block from the next.
 
@@ -763,15 +744,15 @@ residual (§4.1) still makes the build foot.
 
 - [ ] Section is **present iff** the company is **mixed** (§1.2); omitted for
       covers-all, with the decision in `BUILD_LOG.md`.
-- [ ] Each stream is its own mini-block — a **bold + underlined header** row, a
+- [ ] Each stream is its own mini-block — a **header** row, a
       reported deepKPI **input** value row (historical), and a `YoY %`
-      row beneath it (dash in the base column) — with **no** oversized `Non-ARPU
+      row beneath it (dash in the base column) — with **no** `Non-ARPU
       Revenue` section header above them.
 - [ ] The streams (plus the `Other Revenue` residual, if added) form an **exhaustive
       partition** of `Total Revenue − covered revenue` in every historical year
       (verified in §5's foot check).
 - [ ] No non-ARPU dollars leaked into the ARPU identity (§2 – §3).
-- [ ] After recalculation, **zero formula errors**.
+- [ ] `render_model` returns empty `cell_errors` (**zero formula errors**).
 
 ---
 
@@ -800,21 +781,20 @@ components (§ see Projections).
 ### 5.2 — Layout
 
 ```
-  Consolidated Revenue                                                        [indent 1; bold + underlined header — NOT all caps, NOT enlarged; it is still under REVENUE]
-    Revenue from <Stream>                               (USD in <scale>)        [indent 2; FORMULA = the §3 total, this col — same label as that row]
-    Revenue from <Non-ARPU Stream 1>                    (USD in <scale>)        [indent 2; FORMULA = §4 stream row, this col — same label as that row]
-    Revenue from <Non-ARPU Stream 2>                    (USD in <scale>)        [indent 2; FORMULA = §4 stream row, this col — same label as that row]
-    Other Revenue                                       (USD in <scale>)        [indent 2; FORMULA = §4 'Other Revenue' residual, this col; only if §4 has it]
-  Total Revenue                                       (USD in <scale>)        [indent 1, bold; SUM-BAR; historical: deepKPI INPUT — reported total revenue; projection: FORMULA = sum of components]
-    Memo: components − Total (must = 0)               (USD in <scale>)        [indent 2; FORMULA check; 0 every period]
-    Memo: ARPU-revenue mix                            (% of total revenue)    [indent 2; FORMULA, optional = Revenue from <Stream> ÷ Total Revenue]
+  Consolidated Revenue                                                        [indent 1; header — NOT all caps; it is still under REVENUE]
+    Revenue from <Stream>                               (USD in <scale>)        [FORMULA = the §3 total, this col — same label as that row]
+    Revenue from <Non-ARPU Stream 1>                    (USD in <scale>)        [FORMULA = §4 stream row, this col — same label as that row]
+    Revenue from <Non-ARPU Stream 2>                    (USD in <scale>)        [FORMULA = §4 stream row, this col — same label as that row]
+    Other Revenue                                       (USD in <scale>)        [FORMULA = §4 'Other Revenue' residual, this col; only if §4 has it]
+  Total Revenue                                       (USD in <scale>)        [bold; SUM-BAR; historical: deepKPI INPUT — reported total revenue; projection: FORMULA = sum of components]
+    Memo: components − Total (must = 0)               (USD in <scale>)        [FORMULA check; 0 every period]
+    Memo: ARPU-revenue mix                            (% of total revenue)    [FORMULA, optional = Revenue from <Stream> ÷ Total Revenue]
 ```
 
-The `Consolidated Revenue` header is **bold + underlined, indent once**, and is
-**not** all caps or enlarged (it is a sub-section under the `REVENUE` header, not a
-top-level section header). `Total Revenue` is **bold** with a **single-lined sum bar**
-(thin top border) across the data columns — **no** double border and **no** label
-underline; the component rows read top-to-bottom into it; the foot-check memo sits
+The `Consolidated Revenue` header is **indented once**, and is
+**not** all caps (it is a sub-section under the `REVENUE` header, not a
+top-level section header). `Total Revenue` is **bold** with a **sum bar**;
+the component rows read top-to-bottom into it; the foot-check memo sits
 immediately beneath it. The first component row carries **exactly the label the §3
 total carries** (`Revenue from <Stream>` per §1.2) and references it; never introduce a
 second name for the same figure.
@@ -835,13 +815,12 @@ second name for the same figure.
 - [ ] The table sums `Revenue from <Stream>` + every non-ARPU stream (+ `Other Revenue`
       residual if §4 has it).
 - [ ] `Total Revenue` is the **reported** deepKPI input in the historical columns
-      (bold, single-lined sum bar; the `Consolidated Revenue` header is bold +
-      underlined but not all caps or enlarged).
+      (bold, sum bar; the `Consolidated Revenue` header is not all caps).
 - [ ] The `components − Total (must = 0)` memo evaluates to **0** in every historical
-      period after recalculation.
+      period in the rendered `values`.
 - [ ] For a **covers-all** company, this section is skipped and §3 `Total Revenue` is
       the foot (recorded in `BUILD_LOG.md`).
-- [ ] After recalculation, **zero formula errors**, and the master identity `Total
+- [ ] `render_model` returns empty `cell_errors` (**zero formula errors**), and the master identity `Total
       Revenue = Revenue from <Stream> + Σ non-ARPU streams` holds exactly every period.
 
 ---
@@ -896,7 +875,7 @@ users 60m at ARPU $20 ⇒ $1,200M; International users 240m at ARPU $2.50 ⇒ $6
 
 ## Projections (forecast years)
 
-After the **historical** build above (Sections 1 – 6) is laid down, recalculated,
+After the **historical** build above (Sections 1 – 6) is laid down, rendered,
 and footed (the §5 `components − Total (must = 0)` check passes for a mixed company,
 or §3 `Total Revenue` reconciles for covers-all), **extend the entire ARPU build into
 the projection window** before the downstream handoff (§7). The projection window is
@@ -907,22 +886,17 @@ same left → right, oldest → newest order; the build stays **annual**. Most o
 build **drags across as formulas**; only a small set of **drivers** are entered as
 forward assumptions.
 
-### Driver styling (applies to every projection driver below)
+### Driver cells (applies to every projection driver below)
 
-Mark **every** projection driver cell so it reads as a forward assumption — visually
-distinct from both the formula cells and the historical deepKPI input cells:
+Every projection driver cell is a `driver` cell (`../../../render-tool.md`), which the
+renderer shows as a forward assumption — visually distinct from both the
+formula cells and the historical deepKPI input cells:
 
-- **Font color red** — the "estimated / external values"
-  convention in `../../../../_common/revelata-excel-styling-rules.md`.
-- **A dashed box on all four sides of each individual driver cell** (openpyxl
-  `Side(border_style="dashed")` on `left`, `right`, `top`, `bottom` — one complete
-  box **per cell**, applied **after** any shared row-border pass so a later border
-  write cannot overwrite the box). Do **not** reduce it to a single bottom border.
+- **Red, in a dashed box** — the convention for estimated / external values.
 - **No pale-green fill and no hyperlink** — projection drivers are assumptions, not
   deepKPI-sourced actuals.
-- Every **non-driver** projection cell stays standard formula styling (black font, no
-  fill, no dashed box) — identical to its historical styling, dragged one column
-  right.
+- Every **non-driver** projection cell is an ordinary black formula cell, the same
+  kind as its historical cell, dragged one column right.
 
 ### Driver value methodology (the default seed for every driver)
 
@@ -937,7 +911,7 @@ Unless a driver is called out as an exception below, seed each driver cell as:
 - **Each later projection year (`N+2 … N+5`)** — **equal to the `N+1` cell** (flat):
   `= <driver N+1 cell>`.
 - The modeler may type a specific assumption over any driver cell; the red/dashed
-  styling flags exactly which cells are meant to be overwritten.
+  look flags exactly which cells are meant to be overwritten.
 
 The projection **drivers** in this build are exactly:
 
@@ -1021,7 +995,7 @@ For each non-ARPU stream:
   (no hardcoded numbers). The **only** seeded/typed cells are the drivers: each
   ARPU's `YoY %` (§2) and each non-ARPU stream's `YoY %` (§4). No ARPU level is typed.
 - **Driver seeding.** Each driver's `N+1` = the default seed (the guided value where the guidance table names it, else the latest historical year) and `N+2 … N+5` = `N+1`.
-- **Recalculate** (LibreOffice / the xlsx skill's `recalc.py`) → **zero formula
+- **Render** (`render_model`) → `cell_errors` empty: **zero formula
   errors** and **no circular references** (confirm §3 revenue ↔ §2 ARPU is a
   one-directional reference in each half, and the §4 residual is a share of modeled revenue rather
   than a subtraction in projection).

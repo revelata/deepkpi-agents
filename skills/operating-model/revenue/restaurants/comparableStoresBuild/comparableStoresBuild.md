@@ -8,7 +8,7 @@ description: >
   beginning/end-of-period revenue split between comparable and non-comparable
   cohorts; the underlying unit-count roll-forward is laid down separately by
   `locationBuild/locationBuild.md` before this build runs). Receives the
-  resolved `company_id`, official company name, workbook path, and the shared
+  resolved `company_id`, official company name, the build directory, and the shared
   KPI inventory; builds the revenue model from the comparable-store-sales bridge
   beneath the `REVENUE` ALL-CAPS header (using the unit counts already in the
   workbook from the location build). The revenue build decomposes reported total
@@ -18,10 +18,9 @@ description: >
   Non-Comparable Cohort (blended revenue per location × a 0.5 partial-year factor
   × the non-comparable count), Revenue from Franchises (if franchised), and Other
   Revenue (the plug that foots the build to reported Total Revenue). Pulls series
-  via `search_kpis` from the shared inventory; format per
-  ../../../../_common/revelata-excel-styling-rules.md (one row per series, derived
-  cells as live formulas) EXCEPT for time scope (last 4 fiscal years), which this
-  build overrides. For multi-brand parents (e.g. Brinker), it runs the full
+  via `search_kpis` from the shared inventory; composes rows for `render_model`
+  (one row per series, derived cells as live formulas); time scope is the last 4
+  fiscal years. For multi-brand parents (e.g. Brinker), it runs the full
   per-brand revenue build for each concept and then a consolidated revenue table
   that combines the brands. Sections: §1 cohort partition, §2 comparable-cohort
   revenue, §3 non-comparable-cohort revenue, §4 franchise revenue, §5 other +
@@ -44,20 +43,21 @@ for the **revenue** lines of the comparable-stores model and may reference the
 unit counts already present.
 
 **Inputs expected from the router:** resolved `company_id`, official company
-name, the path to the scaffold workbook (with the unit roll-forward already laid
-down), the **shared KPI inventory** from the orchestrator, and the router's note
+name, the build directory (`model.json` and the stage outputs, with the unit
+roll-forward already laid down), the **shared KPI inventory** from the orchestrator, and the router's note
 of which KPIs satisfied the comparable-stores criteria.
 
 **Data source:** deepKPI only — see `../../../../_common/data-source-rules.md`. On
 failure, follow `../../../../_common/connection-failure.md`.
 
-**Formatting:** follow `../../../../_common/revelata-excel-styling-rules.md` and
+**Rows and rendering:** this build composes rows for `render_model`
+(`../../../render-tool.md`), and the server styles the sheet per
+`../../../../_common/revelata-excel-styling-rules.md`. Units and tags follow
 `../../../../_common/revelata-excel-units-and-scale.md` (see "Number format and units"
-in the conventions for Sections 2 – 6) and build with the **xlsx** skill. All
-conventions there apply here — one row per distinct series, deepKPI-sourced values as
-pale-green hyperlinked input cells, and **every** total / derived cell as a live `=`
-formula (never a hardcoded number) — **except** for the **time scope**, which this build
-overrides per the "Time scope" section below.
+in the conventions for Sections 2 – 6). The rows follow these rules: one row per
+distinct series, deepKPI-sourced values as pale-green hyperlinked input cells, and
+**every** total / derived cell as a live `=` formula (never a hardcoded number). The
+**time scope** is set in the "Time scope" section below.
 
 ## Aborting the build — the only exit other than completion
 
@@ -80,13 +80,10 @@ the router with exactly this outcome and nothing else:
 **Do not name another build.** Routing is the router's job (`../restaurants.md` Step
 4.1 receives this outcome, drops the rows, and re-routes with this build
 excluded); this build's text never says where the company goes next. Under the
-compose-then-render mechanic the rows disappear by leaving this build's section
-module out of the parts; the location build's rows are untouched.
+compose-then-render mechanic the rows disappear when the router deletes this build's
+stage output and renders again; the location build's rows are untouched.
 
-## Time scope (overrides the common styling rules)
-
-This rule **overrides** the corresponding convention in
-`../../../../_common/revelata-excel-styling-rules.md` for this build:
+## Time scope
 
 - **Time scope — historical window = last 4 fiscal years.** Limit the historical
   columns to the **four most recent fiscal years** for which deepKPI has data
@@ -185,9 +182,9 @@ the values themselves sit in the cohort assumptions cells (§1.5).
    begins **"We define the comparable restaurant base to include…"** or
    **"Comparable restaurant sales reflect…"**.
 3. Extract **three** things and **record them** — **not** as note rows inside the
-   build, but as two lines in the **Notes block** at the bottom of the build
-   (§5.5): one quoting (or closely paraphrasing) the definition with its filing
-   year, and one giving the resulting framework formula:
+   build, but as two lines in the **Notes block** (§5.5): one quoting (or closely
+   paraphrasing) the definition with its filing year, and one giving the resulting
+   framework formula:
    - the **age threshold** (e.g. 18 months, 65 weeks),
    - the **measurement anchor** (before the beginning, or throughout both
      periods),
@@ -378,21 +375,21 @@ inputs/Location openings and the assumptions), and **(c) the totals + memo**. Th
 sub-bucketing. Layout (all label text in Col C):
 
 ```
-<Concept>                                                                                        [concept header: bold + underlined, indent 0]
-  ⤷ Cohort assumptions (single values; not per-period)                                           [italic note, size 11, gray]
+<Concept>                                                                                        [concept header: indent 0]
+  ⤷ Cohort assumptions (single values; not per-period)                                           [zone label: heads the rows beneath it]
     Months to enter comp base                                     (months)                       [deepKPI/10-K INPUT, one cell — T, the comparable threshold (§1.1)]
     New-store window                                              (months)                       [INPUT or FORMULA, one cell — R, the effective reach (§1.1): = T, T+12, or 24 by anchor; comment which anchor was read]
     Stub-year fraction                                            (x)                            [FORMULA, one cell — (R mod 12)/12, or 1 when R is a multiple of 12]
-  ⤷ Cohort lookback inputs (deepKPI; read across by period)                                      [italic note, size 11, gray]
+  ⤷ Cohort lookback inputs (deepKPI; read across by period)                                      [zone label: heads the rows beneath it]
     [Openings three fiscal years ago — only if ceil(R/12) ≥ 4]    (stores)                       [deepKPI INPUT row]
     [Openings two fiscal years ago — only if ceil(R/12) ≥ 3]      (stores)                       [deepKPI INPUT row]
     Openings one fiscal year ago                                  (stores)                       [deepKPI INPUT row — only if ceil(R/12) ≥ 2]
-  ⤷ Base-year seed (base column only; one fiscal year before the window)                         [italic note, size 11, gray]
+  ⤷ Base-year seed (base column only; one fiscal year before the window)                         [zone label: heads the rows beneath it]
     EOP restaurants — one fiscal year before the window           (stores)                       [INPUT, base col only; dash elsewhere]
     Openings <k*+1> fiscal years ago                              (stores)                       [INPUT, base col only; omit if k* = 0]
     Comparable cohort — one fiscal year before the window         (stores)                       [FORMULA = EOP − Σ ROUND(openings × w(k), 0), or INPUT = reported comparable count; base col only]
                                                                   ← one blank spacer row HERE only
-  Non-Comparable Cohort                                                                          [sub-header: bold + underlined, indent 1]
+  Non-Comparable Cohort                                                                          [sub-header: indent 1]
     [Opened 3 FYs Prior — only if ceil(R/12) ≥ 4]                 (stores)                       [FORMULA = ROUND(openings × w(3), 0)]
     [Opened 2 FYs Prior — only if ceil(R/12) ≥ 3]                 (stores)                       [FORMULA = ROUND(openings × w(2), 0)]
     Opened in Previous Yr                                         (stores)                       [FORMULA = ROUND(openings × w(1), 0); boundary rounds to whole]
@@ -426,7 +423,7 @@ text — that information goes in the **cell comment** on the label cell (see
 "Formula-in-comment rule" below). Users who need to verify a value can either
 click the value cell and read the formula in the formula bar or hover the
 label cell to read the comment. The visible Col C text should stay short
-enough that the column width (~50 chars) does not have to grow.
+(about 50 characters).
 
 **Formula-in-comment rule:** for every **formula** row in zones (b) and (c)
 (i.e. every row whose values are computed, not deepKPI inputs), attach a
@@ -438,8 +435,7 @@ represents — e.g. for the `Opened 2 FYs Prior` row in a Texas Roadhouse build
 > `Formula: = <Openings two fiscal years ago> * Stub-year fraction`
 > `= w(2) × FY(N-2) opens; boundary year ⇒ weight (R mod 12)/12 = 6/12 = ½`
 
-Comments are roughly **320 × 80 pixels** so the two lines fit cleanly.
-Author = `Cohort Build` (or the build's standard author string). **Do not**
+**Do not**
 add cell comments on the deepKPI input rows in zone (a) — provenance there
 is already carried by the value cell's hyperlink, and the row label
 ("Openings two fiscal years ago") is self-explanatory.
@@ -454,21 +450,21 @@ prior contributing year):
 
 (Chipotle, R = 13 → one lookback row; Texas Roadhouse, R = 30 → two.)
 
-Indentation, fonts, and borders follow the **styling contract** the way the Location
-section does: concept header bold + underlined at `Alignment(indent=0)`, italic-gray
-zone labels at `Alignment(indent=1)`, the `Non-Comparable Cohort` sub-header bold +
-underlined at `Alignment(indent=1)`, year-of-opening line items at
-`Alignment(indent=2)`, the `Total Non-Comparable Cohort` and `Total Comparable Cohort`
-rows bold with the SUM-BAR (a single thin top border across the data columns only),
-memo row italic. Indent is the cell's real indent property — never leading spaces.
+Header levels and row kinds: concept header at indent level 0, zone labels at
+indent level 1, the `Non-Comparable Cohort` sub-header
+at indent level 1, the `Total Non-Comparable Cohort` and `Total Comparable Cohort`
+rows bold with the SUM-BAR,
+memo row italic. A label never begins with spaces.
+Levels are counted from this build's outermost header, which is `indent` 1 in the
+document; only a header row states its level, in its `indent` field, and the renderer
+sets every other row's from its kind (`../../../render-tool.md`, "Row").
 
-**The only three italic-gray rows in this block are the `⤷ Cohort assumptions`,
+**The only three explanatory rows in this block are the `⤷ Cohort assumptions`,
 `⤷ Cohort lookback inputs` and `⤷ Base-year seed` zone labels above** — they
 *head* the rows beneath them, so they stay. **No footnote-style note rows go inside
 the block.** The comparable definition, the framework formula, the universe, the
 comp series and every other basis statement are recorded **once**, in the **Notes
-block** at the bottom of the build (§5.5) — never interleaved between the cohort
-rows.
+block** (§5.5) — never as rows between the cohort rows.
 
 ### 1.6 — The formulas (cell-by-cell) for the cohort block
 
@@ -482,7 +478,7 @@ period column, and reference it absolutely):**
 
 | Row (plain Col C label) | Lays when | Units (Col D) | Cell |
 |---|---|---|---|
-| `Months to enter comp base` | | `(months)` | **input** — `T`, the comparable threshold from the 10-K (13 for Chipotle, 18 for TXRH). Blue/input style. Comment: *"Months a restaurant must be open before it enters the comparable base, per the 10-K's comparable definition."* |
+| `Months to enter comp base` | | `(months)` | **input** — `T`, the comparable threshold from the 10-K (13 for Chipotle, 18 for TXRH). A deepKPI input cell, or a 10-K override where it is read from the filing. Comment: *"Months a restaurant must be open before it enters the comparable base, per the 10-K's comparable definition."* |
 | `New-store window` | | `(months)` | `R`, the effective reach: `= T`, `= T + 12`, or `24` per the anchor (§1.1). Comment: *"Months of openings still counted as new (non-comparable) this year: the threshold under an in-operation-through-the-period anchor, threshold + 12 under a before-the-period-start anchor, 24 under an open-throughout-both-periods anchor. Anchor read: <quote>."* |
 | `Stub-year fraction` | | `(x)` | `= (R − 12*(CEILING(R/12,1) − 1)) / 12` → returns `(R mod 12)/12`, or **1** when R is a multiple of 12. Comment: *"Fraction of the oldest lookback year's openings still non-comparable: (new-store window mod 12) ÷ 12, or 1 when the window is a whole number of years."* |
 
@@ -490,8 +486,8 @@ period column, and reference it absolutely):**
 
 | Row (plain Col C label) | Lays when | Units (Col D) | Cell formula |
 |---|---|---|---|
-| `Openings one fiscal year ago` | | `(stores)` | deepKPI **input** — openings for the FY **one year before** column N; where that FY is already in the Location window it may instead be `= <Location Company Openings, prior column>`. Green fill, blue font, hyperlinked. No comment. |
-| `Openings two fiscal years ago` (only if k\* ≥ 2) | | `(stores)` | deepKPI input — openings **two** FYs before column N. Same styling. |
+| `Openings one fiscal year ago` | | `(stores)` | deepKPI **input** — openings for the FY **one year before** column N; where that FY is already in the Location window it may instead be `= <Location Company Openings, prior column>`. A deepKPI input cell when it is an input. No comment. |
+| `Openings two fiscal years ago` (only if k\* ≥ 2) | | `(stores)` | deepKPI input — openings **two** FYs before column N. The same cell kind as the row above. |
 | `Openings three fiscal years ago` (only if k\* ≥ 3) | | `(stores)` | as above, **three** FYs before. |
 
 **Base-year seed (zone a′) — values in the base (leftmost) column only; every
@@ -502,7 +498,7 @@ offset, and their provenance hyperlinks point at the earlier filing or series.
 
 | Row (plain Col C label) | Lays when | Units (Col D) | Base-column cell |
 |---|---|---|---|
-| `EOP restaurants — one fiscal year before the window` | | `(restaurants)` | deepKPI / 10-K **input** — the company-owned (§1.8) period-end count for FY(M−1). Input style, hyperlinked. |
+| `EOP restaurants — one fiscal year before the window` | | `(restaurants)` | deepKPI / 10-K **input** — the company-owned (§1.8) period-end count for FY(M−1). A deepKPI input cell or a 10-K override. |
 | `Openings <k\*+1> fiscal years ago` | | `(restaurants)` | deepKPI / 10-K **input** — openings for FY(M−1−k\*), one year further back than zone (a) reaches (label follows zone (a)'s naming: `two` when k\* = 1, `three` when k\* = 2). Omit when k\* = 0. Sourced like every other opening: the deepKPI series first, then the 10-K development tables (§1.7). |
 | `Comparable cohort — one fiscal year before the window` | | `(restaurants)` | **If the issuer reports a comparable count for FY(M−1): input**, that figure (green or gold, hyperlinked) — the issuer's own count beats the model. **Otherwise formula**, the same arithmetic as `Total Comparable Cohort` shifted one year left: `= <EOP, one FY before> − <Openings one fiscal year ago, base col> − ROUND(<Openings two fiscal years ago, base col> × $<Stub-year fraction>, 0)` for k\* = 1, extending by one `ROUND(openings × w(k), 0)` term per further contributing year, each year's openings taken from zone (a)'s base cell or the row above. Comment on the label cell states the formula or the source. |
 
@@ -544,9 +540,9 @@ Comparable Cohort` is always a **plug** (`EOP − non-comp`) so the identity
 but restaurants are whole units — so wrap the boundary row in `ROUND(…, 0)` (the
 full-weight rows are already integers). `Total Non-Comparable Cohort` then sums
 whole numbers and `Total Comparable Cohort` (EOP − Non-Comparable) stays an exact
-integer. Display **all** cohort rows as **whole restaurants** (`#,##0`), matching
+integer. **All** cohort rows hold **whole restaurants**, matching
 the Location counts above — no `25.3`-style fractional units. (Round only the
-displayed **count**; never round the **weight** itself up to a full year.)
+**count**; never round the **weight** itself up to a full year.)
 
 **If the issuer reports its own non-comparable sub-buckets** (e.g. a 10-K
 table breaking the pool into "<6 months" and "6-to-18 months" lines), **do
@@ -589,7 +585,7 @@ The cells holding values that are already in the Locations openings row
 may be re-pulled as deepKPI inputs — both are acceptable. Use re-pulled inputs
 when it is simpler (one consistent input series) or use formulas when it makes
 the data flow more transparent. **Either way, every cell carries a deepKPI
-hyperlink** (input cells via `cell.hyperlink`; formula cells inherit
+hyperlink** (input cells through their own provenance link; formula cells inherit
 provenance from the referenced input cell).
 
 Pull the openings from the **same KPI series** the Location section's
@@ -598,8 +594,8 @@ openings - Annual` — the company-owned universe, per §1.8; never the sum of
 company + franchise openings. That series is often sparse (the location build's
 §2.5 says so), and the location build pulled filings for the window years only:
 where a pre-window year is missing from deepKPI, take it from **that fiscal
-year's 10-K** Item 1 development table yourself, styled as a **10-K override**
-cell with the filing cited in its comment, exactly as the location build styles
+year's 10-K** Item 1 development table yourself, laid as a **10-K override**
+cell with the filing cited in its comment, exactly as the location build lays
 its own overrides. The same applies to the base-year seed inputs (zone a′).
 
 For the earliest cohort columns, the lookback may go before a concept's
@@ -661,7 +657,7 @@ verify every item:
       the **stub-year fraction** `(R mod 12)/12`, plus which **year-of-opening
       rows** are laid down (per §1.2, §1.4).
 - [ ] **No footnote-style note rows sit inside the cohort block.** The only
-      italic-gray rows there are the `⤷ Cohort assumptions`, `⤷ Cohort lookback
+      explanatory rows there are the `⤷ Cohort assumptions`, `⤷ Cohort lookback
       inputs` and `⤷ Base-year seed` zone labels (§1.5); every basis statement
       is a line in the Notes block (§5.5).
 - [ ] The Non-Comparable cohort is a **single block** — no internal age
@@ -677,7 +673,7 @@ verify every item:
       Prior` × ½). Shallower prior years and the current year are full (×1). Do
       **not** round the *weight* up to a full year.
 - [ ] Each weighted year-of-opening row is **rounded to a whole restaurant**
-      (`ROUND(…, 0)`) and **all cohort rows display as integers** (`#,##0`) — no
+      (`ROUND(…, 0)`) and **all cohort rows hold integers** — no
       fractional units like `25.3`. `Comparable + Non-Comparable = EOP` still
       holds exactly (integer − integer).
 - [ ] If the issuer publishes its own non-comparable sub-buckets, those have
@@ -689,8 +685,8 @@ verify every item:
       company (or consolidated-company) comp, and both are stated in the Notes
       block (§5.5).
 - [ ] **Lookback input rows** are present — **ceil(R/12) − 1** rows (one for
-      R = 13–24, two for R = 25–36) — each styled per the deepKPI input
-      convention (green fill, dark blue font, hyperlinked to the matching
+      R = 13–24, two for R = 25–36) — each a deepKPI input
+      cell (green fill, dark blue font, hyperlinked to the matching
       `<Brand> company restaurant openings - Annual` series).
 - [ ] **Base-year seed rows** (zone a′) are present with values in the base
       column only: the FY(M−1) period-end count, the FY(M−1−k\*) openings, and
@@ -701,8 +697,8 @@ verify every item:
       formula** (no hardcoded numbers). The `Opened in Current Yr` cell references the
       Location section's openings cell; the Comparable cell is `EOP −
       non-comp`; the memo row is `comp / EOP`.
-- [ ] After recalculation (LibreOffice / `recalc.py`), there are **zero
-      formula errors** and the identity **Comparable + Non-Comparable = EOP**
+- [ ] `render_model` returns empty `cell_errors` (**zero
+      formula errors**) and the identity **Comparable + Non-Comparable = EOP**
       holds **exactly** for every brand and every period (rounding included).
 - [ ] If the issuer reports a **comparable count** in the MD&A (e.g. "Comparable
       restaurants (586 and 549 units)"), spot-check that the modeled
@@ -731,9 +727,6 @@ verify every item:
       boundary ⇒ × (R mod 12)/12 = 1/12"*). Deep-KPI **input** rows in the
       lookback zone do **not** get cell comments (provenance is already carried
       by the value cell's hyperlink).
-- [ ] All formatting (Calibri 12, accounting number format, indentation,
-      bold/border conventions, freeze panes) matches
-      `../../../../_common/revelata-excel-styling-rules.md`.
 
 ### 1.11 — Worked example A — Texas Roadhouse FY2022 – FY2025 (R = 30)
 
@@ -902,7 +895,7 @@ Section 1 laid down:
   non-comparable cohort" throughout this framework), and the EOP location counts
   / openings in the **location build**. Reference those cells with live `=`
   formulas; never hardcode a count.
-- **Inputs vs. formulas (unchanged from the styling rules).** Only values taken
+- **Inputs vs. formulas.** Only values taken
   straight from deepKPI (reported revenue, reported SSS %, reported franchise
   revenue, and the base-year lookbacks) are **input cells** (pale-green fill,
   dark-blue hyperlinked value linked to the filing). **Every
@@ -926,8 +919,7 @@ Section 1 laid down:
     issuer or deepKPI calls its units; the location build's fleet rows carry
     `(locations)` — and displayed with the counts format (the `ROUND(…, 0)` in §1.6
     keeps them integers). The two month cells are `(months)`. `Stub-year fraction`
-    is a pure fraction tagged `(x)`; show it with two decimals so a weight of 1/12 reads
-    `0.08`, not `0.1`.
+    is a pure fraction tagged `(x)`.
   - **Per-unit money takes the noun of its own label.** PRCC and `Estimated Revenue per
     Comparable Restaurant` are `(USD millions per restaurant)`; `Revenue per Location —
     system avg` is `(USD millions per location)`. Each divides a revenue row in millions
@@ -945,17 +937,15 @@ Section 1 laid down:
   annotation has two columns, left to right: the **Col D units tag in parentheses** —
   `(USD in <scale>)` means the contract's Rule 2 sets the money scale; every other tag
   is written as it goes in the cell — and the note in **square brackets**: `[deepKPI
-  INPUT …]` for a pulled value, `[FORMULA …]` for a computed row, plus styling
+  INPUT …]` for a pulled value, `[FORMULA …]` for a computed row, plus any row-kind marker
   (`SUM-BAR`, `italic`) and any condition on the row's presence. Section sub-headers,
   `⤷` zone labels, brand / concept headers and `<Brand 2> …` repeat markers carry no tag.
   In §6.2 a row with no bracketed note repeats, for that brand, the row of the section
   named on the sub-header above it.
 - **Label / comment / spacing discipline (same as §1.5).** Col C labels are
   **plain descriptive text**; the operand recipe for each formula row goes in a
-  **cell comment on the Col C label cell** (author `Revenue Build`), not in the
-  visible label. Indentation, bold / border, and the one-blank-row-between-blocks
-  rule follow `../../../../_common/revelata-excel-styling-rules.md` exactly as the
-  cohort section does.
+  **cell comment on the Col C label cell**, not in the
+  visible label. One blank row separates blocks, as in the cohort section.
 
 The sub-sections below specify each component cell-by-cell. Build them in order;
 do not add revenue lines outside this framework.
@@ -1100,8 +1090,8 @@ directly beneath that brand's Section 1 cohort block. All label text in Col C;
 period values Col E onward (annual):
 
 ```
-Comparable Cohort Revenue                                                                        [section sub-header: bold + underlined, size 12, indent 0]
-<Brand>                                                                                          [concept header: bold + underlined, indent 0]
+Comparable Cohort Revenue                                                                        [section sub-header: indent 0]
+<Brand>                                                                                          [concept header: indent 0]
     Previous Year's Comparable-Cohort Revenue                     (USD in <scale>)               [base col: deepKPI INPUT; else FORMULA = prior col row 5]
     Revenue per Comparable Restaurant — prior yr (PRCC)           (USD millions per restaurant)  [FORMULA = row above ÷ prior-yr comp count §1]
     Comparable-Store Sales Growth (SSS)                           (%)                            [deepKPI INPUT; italic]
@@ -1126,13 +1116,12 @@ block from the next. One blank row precedes `Total Revenue from the Comparable
 Cohort`. The optional SSS component rows sit **immediately** beneath the total
 SSS row (no blank row above them).
 
-**Indentation / fonts / borders (per the styling contract):** the `Comparable Cohort
-Revenue` section sub-header is bold + underlined, size 12, at `Alignment(indent=0)` —
-the one sub-header treatment every section uses; the brand header is bold + underlined
-at `Alignment(indent=0)`; the five line items are at `Alignment(indent=2)`; SSS
-component memo rows are at `Alignment(indent=3)` and italic; `Revenue from the
+**Header levels and row kinds:** the `Comparable Cohort
+Revenue` section sub-header is at indent level 0; the brand header is
+at indent level 0; SSS
+component memo rows are italic; `Revenue from the
 Comparable Cohort` (row 5) and `Total Revenue from the Comparable Cohort` are bold with
-the SUM-BAR. Indent is the cell's real indent property — never leading spaces. Number formats follow each row's Col D
+the SUM-BAR. A label never begins with spaces. Number formats follow each row's Col D
 tag (see "Number format and units" in the conventions list above).
 
 **Multi-brand parents:** the per-brand five-row block above is unchanged, but for
@@ -1247,7 +1236,7 @@ Cohort` line that feeds Sections 5 – 6.
 - [ ] Row-spacing, plain Col C labels, and formula-in-comment rules match §1.5;
       no note row sits beneath the section sub-header; number formats follow
       each row's Col D tag.
-- [ ] After recalculation there are **zero formula errors**, and the recursion
+- [ ] `render_model` returns empty `cell_errors` (**zero formula errors**), and the recursion
       reads correctly (per-store revenue compounds by SSS; the count change flows
       through the current-year multiplier).
 
@@ -1320,8 +1309,8 @@ effects).
 ### 3.3 — Per-brand non-comparable block layout
 
 ```
-Non-Comparable Cohort Revenue                                                                    [section sub-header: bold + underlined, size 12, indent 0]
-<Brand>                                                                                          [concept header: bold + underlined, indent 0]
+Non-Comparable Cohort Revenue                                                                    [section sub-header: indent 0]
+<Brand>                                                                                          [concept header: indent 0]
     Revenue per Location — system avg                             (USD millions per location)    [FORMULA = brand company sales ÷ brand company-owned EOP]
       YoY %                                                       (%)                            [FORMULA = this col ÷ prior col − 1; italic]
     Revenue from the Non-Comparable Cohort                        (USD in <scale>)               [FORMULA = above × 0.5 × non-comp count §1; bold, SUM-BAR]
@@ -1334,9 +1323,9 @@ brand header. The universe, the comp series and the half-year convention are
 lines in the Notes block (§5.5); the 0.5 constant also sits in the row's cell
 comment (§3.4).
 
-Spacing / indentation mirror §1.5 and Section 2: brand header bold + underlined at
-`Alignment(indent=0)`; the two line items at `Alignment(indent=2)`; the `YoY %` memo
-at `Alignment(indent=3)` and italic, immediately under the TRTL row (no blank row above it); zero
+Spacing mirrors §1.5 and Section 2: brand header at
+indent level 0; the `YoY %` memo
+italic, immediately under the TRTL row (no blank row above it); zero
 blank rows within a brand block; one blank spacer between brand blocks; one blank
 row before the consolidated total.
 
@@ -1390,7 +1379,7 @@ Keep the universe consistent with Section 2's consolidation choice.
       rows (formula; SUM-BAR).
 - [ ] Row-spacing / label / comment rules match §1.5; number formats follow each row's
       Col D tag.
-- [ ] After recalculation, **zero formula errors**.
+- [ ] `render_model` returns empty `cell_errors` (**zero formula errors**).
 
 ---
 
@@ -1501,8 +1490,8 @@ Total Revenue                                                     (USD in <scale
 | `Total Revenue` | | `(USD in <scale>)` | deepKPI **input** — reported total revenue (green, hyperlinked) | *(no comment — input row; this is the anchor the Other plug closes to)* |
 | `Memo: components − Total (must = 0)` | | `(USD in <scale>)` | `= (<Total Rev Comparable Cohort> + <Total Rev Non-Comparable Cohort> + <Revenue from Franchises> + <Other Revenue>) − <Total Revenue>` | `"Foot check: must equal 0 every period (Other is the plug)."` |
 
-`Total Revenue` is a total, styled like every other total in the workbook (bold, SUM-BAR
-— a single thin top border across the data columns; no underline). The `Other Revenue`
+`Total Revenue` is a total, like every other total in the workbook (bold,
+SUM-BAR). The `Other Revenue`
 line sits **above** it (so the four components read top-to-bottom into the total); the
 foot-check memo sits immediately beneath `Total Revenue`.
 
@@ -1515,41 +1504,36 @@ foot-check memo sits immediately beneath `Total Revenue`.
       other revenue and the cohort-model residual.
 - [ ] `Total Revenue` is the **reported** deepKPI input (the anchor), bold with the SUM-BAR.
 - [ ] The `components − Total` foot-check memo evaluates to **0** in every period
-      after recalculation (proves the build foots). The optional `modeled vs.
+      in the rendered `values` (proves the build foots). The optional `modeled vs.
       reported` residual memo, if included, is a reasonable (small) fraction of
       total revenue.
-- [ ] After recalculation, **zero formula errors**, and the master identity
+- [ ] `render_model` returns empty `cell_errors` (**zero formula errors**), and the master identity
       `Comparable + Non-Comparable + Franchise + Other = Total Revenue` holds
       exactly for every period.
 
-### 5.5 — The Notes block (every note, once, at the bottom of the build)
+### 5.5 — The Notes block (every note, once, as a line of the stage output)
 
-**All footnote-style notes in this build live here — nowhere else.** No
-italic-gray note rows are interleaved between the build's rows: every section
-sub-header is followed immediately by its first line item or brand header, and
-every basis statement the sections above tell you to record is collected into a
-**single Notes block** at the **very bottom of the entire revenue build**.
+**Every note this build calls for is one string in the stage output's `notes`
+list** (`../../../render-tool.md`), in the order the sections above produce them.
+The server lays those strings in the sheet's single Notes block, at the foot of
+the sheet, and numbers the lines. This stage lays no row labeled `Notes` and no
+row for any note line: every section sub-header is followed immediately by its
+first line item or brand header, and no basis statement is written as a row
+anywhere in the build.
 
-**Placement.** Two blank spacer rows below the last row of the build — for a
-single-brand operator that is `Memo: components − Total (must = 0)` under `Total
-Revenue` (§5.3); for a multi-brand parent it is the last row of the `Consolidated
-Revenue` table (§6.3). The block is the last thing on the revenue build; nothing
-is written beneath it.
-
-**Layout** (all label text in Col C; the notes span the label column only — they
-carry no period values). Each line is one modeling fact, prefixed `Revenue:`, in
-the analyst's words, for a reader who has not read this skill — no section
-numbers, no route, mode or case names, no driver colors:
+**The lines.** Each line is one modeling fact, prefixed `Revenue:`, in the
+analyst's words, for a reader who has not read this skill — no section numbers,
+no route, mode or case names, no driver colors. One string per line below; a
+note in square brackets says when a line is written and is not part of the
+string:
 
 ```
-                                                                ← two blank spacer rows
-Notes                                                           (section sub-header: bold + underlined, size 12; base indent)
-  Revenue: comparable definition: "<quoted or closely paraphrased 10-K definition>" (per <issuer> FY<n> 10-K).   (italic, size 11, gray)
-  Revenue: comparable base = restaurants open at least <T> months <anchor wording>, per the FY<n> 10-K; new-restaurant window <R> months.   (italic, size 11, gray)
-  Revenue: cohorts and comps are company-owned restaurants; comp series: <caption>.   (italic, size 11, gray)
-  Revenue: the comparable bridge is built for all brands together; brand-level restaurant sales and comps are not disclosed.   (italic, size 11, gray; only a multi-brand parent built on one consolidated bridge)
-  Revenue: new restaurants are assumed open half the year on average; the 0.5 factor is uniform across companies.   (italic, size 11, gray)
-  Revenue: <row> FY<n> is taken from the 10-K; the database series was <scaled / mis-tagged / missing>.   (italic, size 11, gray; one line per override cell)
+Revenue: comparable definition: "<quoted or closely paraphrased 10-K definition>" (per <issuer> FY<n> 10-K).
+Revenue: comparable base = restaurants open at least <T> months <anchor wording>, per the FY<n> 10-K; new-restaurant window <R> months.
+Revenue: cohorts and comps are company-owned restaurants; comp series: <caption>.
+Revenue: the comparable bridge is built for all brands together; brand-level restaurant sales and comps are not disclosed.   [only a multi-brand parent built on one consolidated bridge]
+Revenue: new restaurants are assumed open half the year on average; the 0.5 factor is uniform across companies.
+Revenue: <row> FY<n> is taken from the 10-K; the database series was <scaled / mis-tagged / missing>.   [one line per override cell]
 ```
 
 **Content rule — what must appear.** Every item the sections above say to record
@@ -1558,30 +1542,22 @@ year; **T**, the anchor and **R**; the **universe** and the **comp series**; the
 consolidated-bridge line where §2.6 applies; the **half-year convention**; and
 every cell taken from the 10-K rather than the database (§1.7), one line each.
 Where a note carries a projection-period counterpart, record it on the same line
-rather than opening a second block. Nothing here repeats a fact a cell comment
+rather than as a second line. Nothing here repeats a fact a cell comment
 already carries, and nothing here is build history — the route taken, a series
 set aside, a check and its result go to `BUILD_LOG.md`.
 
-**Style.** `Notes` is a section sub-header — bold + underlined, size 12 — at **base
-indent** (`indent=0`); every note line is **italic, size 11, gray** at
-**`indent=1`**, with **zero blank rows** between them so the block reads as one
-list. Each line is **plain text in Col C only** — no values in the period columns,
-no formulas, no fills, no hyperlinks (provenance stays on the input cells it
-belongs to). Order the lines as the sections above produce them. Indent is the
-real cell indent (`Alignment(indent=1)`) — **never** leading spaces.
+**Checklist (Notes lines):**
 
-**Checklist (Notes block):**
-
-- [ ] The block sits at the **very bottom** of the build, two blank rows beneath the
-      last row of §5.3 (or of the §6.3 consolidated table), under a bold underlined
-      `Notes` sub-header.
-- [ ] **Nothing gray appears anywhere else in the build.** Sweep Col C for italic
-      gray rows: the only ones outside this block are §1.5's three zone labels
-      (`⤷ Cohort assumptions`, `⤷ Cohort lookback inputs`, `⤷ Base-year seed`).
+- [ ] The stage output's rows hold **no row labeled `Notes` and no note line**:
+      every note is an entry of its `notes` list.
+- [ ] **No note sits among the build's rows.** §1.5's three zone labels
+      (`⤷ Cohort assumptions`, `⤷ Cohort lookback inputs`, `⤷ Base-year seed`) head
+      the rows beneath them and are the only explanatory text the build lays as
+      rows.
 - [ ] Every Notes line the sections above call for is here, and every line reads
       `Revenue: <fact>` with no section number, route, mode or case name.
-- [ ] Notes are **text only** — no period values, formulas, fills or hyperlinks —
-      and no note repeats a fact already carried by a cell comment.
+- [ ] Each line is a plain sentence, with no formula and no link, and no note
+      repeats a fact already carried by a cell comment.
 
 ---
 
@@ -1624,14 +1600,14 @@ For **each brand**, lay a self-contained revenue block directly beneath that
 brand's §1 cohort block, containing that brand's complete build in order:
 
 ```
-<Brand>                                                                                          [brand header: bold + underlined, indent 0 — full revenue build for this concept]
-  Comparable Cohort Revenue                                                                      [sub-header: bold + underlined, indent 1 — §2 five-row bridge, this brand]
+<Brand>                                                                                          [brand header: indent 0 — full revenue build for this concept]
+  Comparable Cohort Revenue                                                                      [sub-header: indent 1 — §2 five-row bridge, this brand]
     Previous Year's Comparable-Cohort Revenue                     (USD in <scale>)
     Revenue per Comparable Restaurant — prior yr (PRCC)           (USD millions per restaurant)
     Comparable-Store Sales Growth (SSS)                           (%)                            [+ Price/Mix/Transactions memo rows if disclosed]
     Estimated Revenue per Comparable Restaurant                   (USD millions per restaurant)
     Revenue from the Comparable Cohort                            (USD in <scale>)               [= est × this brand's comparable count §1]
-  Non-Comparable Cohort Revenue                                                                  [sub-header: bold + underlined, indent 1 — §3 two rows, this brand]
+  Non-Comparable Cohort Revenue                                                                  [sub-header: indent 1 — §3 two rows, this brand]
     Revenue per Location — system avg                             (USD millions per location)
       YoY %                                                       (%)
     Revenue from the Non-Comparable Cohort                        (USD in <scale>)               [= TRTL × 0.5 × this brand's non-comp count §1]
@@ -1675,13 +1651,13 @@ After the per-brand blocks, lay one **consolidated revenue table** that combines
 the brands and foots to reported total revenue:
 
 ```
-Consolidated Revenue                                                                             [section sub-header: bold + underlined, size 12, indent 0]
+Consolidated Revenue                                                                             [section sub-header: indent 0]
     Total Revenue from the Comparable Cohort                      (USD in <scale>)               [FORMULA = Σ each brand's 'Revenue from the Comparable Cohort']
     Total Revenue from the Non-Comparable Cohort                  (USD in <scale>)               [FORMULA = Σ each brand's 'Revenue from the Non-Comparable Cohort']
     Revenue from Franchises                                       (USD in <scale>)               [per-brand case: FORMULA = Σ brands' 'Revenue from Franchises'; consolidated case: the shared block is laid HERE (§4, block §1.5) and this is its row; only if franchise revenue is reported]
     Franchise Revenue YoY %                                       (%)                            [per-brand case: FORMULA = this col ÷ prior col − 1, laid by this table; consolidated case: the block's row]
     Other Revenue                                                 (USD in <scale>)               [FORMULA plug = Total Revenue − the three lines above; projection: = the ratio row beneath × the three lines above]
-      Other Revenue — % of modeled revenue                        (% of modeled revenue)         [FORMULA historical = Other Revenue ÷ (comparable + non-comparable + franchise); DRIVER in projection (the default seed: guided, else the latest year, then flat); visible]
+      Other Revenue — % of modeled revenue                        (% of modeled revenue)         [italic; FORMULA historical = Other Revenue ÷ (comparable + non-comparable + franchise); DRIVER in projection (the default seed: guided, else the latest year, then flat); visible]
   Total Revenue                                                   (USD in <scale>)               [deepKPI INPUT — reported consolidated total revenue; bold, SUM-BAR]
     Memo: components − Total (must = 0)                           (USD in <scale>)               [FORMULA check; 0 every period]
     Memo: revenue mix by brand                                    (% of modeled company sales)   [FORMULA, optional — each brand's modeled Total Revenue ÷ consolidated]
@@ -1728,10 +1704,10 @@ sums reduce to that one brand's lines.
 - [ ] Per-brand `Total Revenue — <Brand> (modeled)` subtotals are **not** forced to
       tie to a reported brand total (reconciliation is consolidated only).
 - [ ] Brand blocks are ordered and labeled the same as the §1 cohort blocks;
-      spacing / labels / comments follow §1.5; no note rows sit inside the brand
-      blocks or the consolidated table — the Notes block (§5.5) sits two blank
-      rows beneath the consolidated table.
-- [ ] After recalculation, **zero formula errors**.
+      spacing / labels / comments follow §1.5; no note rows sit inside or beneath
+      the brand blocks or the consolidated table — every note is a line of the
+      Notes block (§5.5).
+- [ ] `render_model` returns empty `cell_errors` (**zero formula errors**).
 
 ---
 
@@ -1800,7 +1776,7 @@ plug) live, not in any one brand's block.
 
 ## Projections (forecast years)
 
-After the **historical** build above (Sections 1 – 7) is laid down, recalculated,
+After the **historical** build above (Sections 1 – 7) is laid down, rendered,
 and footed (the §5 / §6 `components − Total (must = 0)` check passes), **extend the
 entire revenue build into the projection window** before the downstream handoff
 (§8). The projection window is the **five fiscal years after the last historical
@@ -1811,23 +1787,20 @@ stays **annual** in the projection window too. The overwhelming majority of the
 build simply **drags across as formulas**; only a small set of **drivers** per brand
 are entered as forward assumptions.
 
-### Driver styling (applies to every projection driver below)
+### Driver cells (applies to every projection driver below)
 
-Mark **every** projection driver cell so it reads as a forward assumption — visually
-distinct from both the formula cells and the historical deepKPI input cells:
+Every projection driver cell is a `driver` cell (`../../../render-tool.md`), which the
+renderer shows as a forward assumption — visually distinct from both the
+formula cells and the historical deepKPI input cells:
 
-- **Font color red** — the "estimated / external values"
-  convention in `../../../../_common/revelata-excel-styling-rules.md`.
-- **Dashed box border on all four sides** of the cell (e.g. openpyxl
-  `Side(border_style="dashed")` on `left`, `right`, `top`, `bottom`).
+- **Red, in a dashed box** — the convention for estimated / external values.
 - **No pale-green fill and no hyperlink** — projection drivers are assumptions, not
   deepKPI-sourced actuals.
-- **Exception to the "formulas are black" rule.** A projection driver keeps the red
-  font + dashed border **even though its default value is a live formula** (the
-  seeding formula below). The red/dashed treatment marks it as the intended
-  override point; every **non-driver** projection cell stays standard formula
-  styling (black font, no fill, no dashed border) — identical to its historical
-  styling, just dragged one column right.
+- **Exception to the "formulas are black" rule.** A projection driver is a `driver`
+  cell **even though its default value is a live formula** (the seeding formula
+  below). The red/dashed look marks it as the intended override point; every
+  **non-driver** projection cell is an ordinary black formula cell, the same kind as
+  its historical cell, dragged one column right.
 
 ### Driver value methodology (the default seed for every driver)
 
@@ -1842,7 +1815,7 @@ Unless a driver is called out as an exception below, seed each driver cell as:
 - **Each later projection year (`N+2 … N+5`)** — **equal to the `N+1` cell** (flat):
   `= <driver N+1 cell>`. This holds forward across all remaining projection years.
 - The modeler may type a specific assumption over any driver cell; the red/dashed
-  styling flags exactly which cells are meant to be overwritten. Every driver uses
+  look flags exactly which cells are meant to be overwritten. Every driver uses
   this seed, the consolidated `Other Revenue — % of modeled revenue` ratio driver included
   (see Part 3).
 
@@ -1884,8 +1857,8 @@ beyond openings, flag it rather than inventing a hidden driver.
 ### Part 2 — Revenue Build
 
 **Revenue from the Comparable Cohort (§2) — driver: `Comparable-Store Sales Growth
-(SSS)` only.** Per brand, the **single** projection driver is the SSS row; apply the
-driver styling and the default-seed methodology to it (`N+1` = the guided comp for
+(SSS)` only.** Per brand, the **single** projection driver is the SSS row; lay its
+cells as drivers and apply the default-seed methodology to it (`N+1` = the guided comp for
 `N+1` at this brand's scope, else the latest reported quarter's comp after `N` as a
 green hyperlinked input, else year `N`'s comp; `N+2` = `=AVERAGE(<SSS N−2>:<SSS N>)`
 over the historical annual values, the long-run reversion that is the
@@ -1972,8 +1945,7 @@ and `Revenue per Location` compounds off it.)
   Sales` projection cells are **blank**.
 - **Driver seeding.** Each driver's `N+1` = the default seed (the guided value where the guidance table names it, else the latest historical year) and `N+2 … N+5` = `N+1`, the `Other Revenue — % of modeled revenue`
   ratio driver included.
-- **Recalculate** (LibreOffice / the xlsx skill's `recalc.py`) → **zero formula
-  errors**.
+- **Render** (`render_model`) → `cell_errors` empty, **zero formula errors**.
 - **Foot.** The consolidated `components − Total (must = 0)` memo equals **0** in
   every projection year, and the cohort identity `Comparable + Non-Comparable = EOP`
   still holds (location EOP projected).
@@ -1999,7 +1971,7 @@ intact.
 ## Dependencies — rows this build references but does not lay
 
 Per `../../../SKILL.md` Step 4.2: this build may report a row as missing upstream only if it is
-listed here, its condition evaluates true, and no row in the owner's module matches it.
+listed here, its condition evaluates true, and no row in the owner's stage output matches it.
 Condition false means the fallback, not a finding.
 
 | Row (as referenced here) | Owner | Exists when | Fallback when the condition is false |

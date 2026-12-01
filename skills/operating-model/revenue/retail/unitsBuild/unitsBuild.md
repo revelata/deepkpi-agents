@@ -20,9 +20,8 @@ description: >
   non-unit revenue stream (each projected on its own `YoY %` driver), and a
   `Consolidated Revenue` table that sums unit revenue and the streams and foots to
   reported total revenue. Pulls series via `search_kpis` from the shared inventory;
-  format per ../../../../_common/revelata-excel-styling-rules.md (one row per series,
-  derived cells as live formulas) EXCEPT for time scope (last 4 fiscal years), which
-  this build overrides. Sections: §0 retail preconditions, §1 isolate the
+  composes rows for `render_model` (one row per series, derived cells as live
+  formulas); time scope is the last 4 fiscal years. Sections: §0 retail preconditions, §1 isolate the
   unit-driven revenue + enumerate products + pick each product's case, §2 Unit
   Economics — Units Sold, §3 Unit Economics — Selling Price, §4 Unit Revenue, §5
   other revenue streams, §6 Consolidated Revenue + foot, §7 worked examples,
@@ -75,8 +74,8 @@ must **not** be re-litigated:
    the location gate entirely and still be a textbook units build.
 
 **Inputs expected from the router:** resolved `company_id`, official company name,
-the path to the scaffold workbook, the **shared KPI inventory** from the
-orchestrator, the router's note of **which KPIs satisfied the units criteria**
+the build directory (`model.json` and the stage outputs), the **shared KPI inventory**
+from the orchestrator, the router's note of **which KPIs satisfied the units criteria**
 (which two of the three families, for which product(s)), the **location gate
 outcome**, any Step 2.1 retail wrinkles that are present (membership fee income,
 53rd week, foreign currency, channel mix, company-operated vs. franchised), and —
@@ -87,18 +86,16 @@ mapping** without re-deriving one.
 **Data source:** deepKPI only — see `../../../../_common/data-source-rules.md`. On
 failure, follow `../../../../_common/connection-failure.md`.
 
-**Formatting:** follow `../../../../_common/revelata-excel-styling-rules.md` and build
-with the **xlsx** skill. All conventions there apply here — the four-column label
-system (Col A hidden deepKPI string, Col B hidden index, Col C display label, Col D
-units tag, Col E onward data), one row per distinct series, deepKPI-sourced values
-as pale-green hyperlinked input cells, and **every** total / derived cell as a live
-`=` formula (never a hardcoded number) — **except** for the **time scope**, which
-this build overrides per the "Time scope" section below.
+**Rows and rendering:** this build composes rows for `render_model`
+(`../../../render-tool.md`), and the server styles the sheet per
+`../../../../_common/revelata-excel-styling-rules.md`. The rows follow these rules: the
+four-column label system (Col A hidden deepKPI string, Col B hidden index, Col C display
+label, Col D units tag, Col E onward data), one row per distinct series, deepKPI-sourced
+values as pale-green hyperlinked input cells, and **every** total / derived cell as a
+live `=` formula (never a hardcoded number). The **time scope** is set in the
+"Time scope" section below.
 
-## Time scope (overrides the common styling rules)
-
-This rule **overrides** the corresponding convention in
-`../../../../_common/revelata-excel-styling-rules.md` for this build:
+## Time scope
 
 - **Time scope — historical window = last 4 fiscal years.** Limit the historical
   columns to the **four most recent fiscal years** for which deepKPI has data
@@ -114,7 +111,7 @@ This rule **overrides** the corresponding convention in
   exception: if deepKPI has **no reported annual value** for a needed series and the
   annual figure must be built by **summing that series' four quarters**, bring the
   four quarterly rows in as supporting rows and sum them, placed in an outline group
-  left expanded (no row is hidden; styling rules). Note that **units sold and revenue sum across
+  left expanded (the row's `hidden` field; no row is hidden). Note that **units sold and revenue sum across
   quarters; selling price does NOT** — an annual ASP built by averaging four
   quarterly ASPs is wrong (it is unweighted). If price must be annualized, derive it
   as `annual revenue ÷ annual units`, never as a mean of quarterly prices.
@@ -386,7 +383,7 @@ in every block. Two structural rules govern how many products can sit in one
   The `Total Units`, `Average Selling Price`, and `Total Unit Revenue` roll-up rows
   are **omitted** — a total of one number adds nothing. The lone line is a **plain**
   row: no bold and no sum bar, because a sum bar marks a row that sums the rows
-  above it and a single figure sums nothing. The block header's bold + underline is
+  above it and a single figure sums nothing. The block header is
   what sets the block apart.
 
 - **Commensurability (STRICT).** Every product inside one `Units Sold` block must be
@@ -522,11 +519,10 @@ exists, otherwise beneath the `REVENUE` ALL-CAPS header:
     interesting: fix the stored value and re-run.
 
 - **Reference, do not re-derive.** Every figure this build needs from elsewhere in
-  the workbook (a store count, if you cite one in a Notes cross-check) is referenced
-  with a live `=` formula, never re-entered. Within the build, the §6 consolidated
+  the workbook is referenced with a live `=` formula, never re-entered. Within the build, the §6 consolidated
   rows are **references** to §4 and §5 — never a second copy of an input.
 
-- **Inputs vs. formulas (unchanged from the styling rules).** Only values taken
+- **Inputs vs. formulas.** Only values taken
   straight from deepKPI — each reported product revenue (Cases A1 / A2), each
   reported units series, each reported selling-price series, each reported non-unit
   stream, any reported third family carried as a memo, and reported total revenue
@@ -542,42 +538,23 @@ exists, otherwise beneath the `REVENUE` ALL-CAPS header:
 
 - **Label / comment / spacing discipline.** Col C labels are **plain descriptive
   text**; the operand recipe for each formula row goes in a **cell comment on the
-  Col C label cell** (author `Units Build`), not in the visible label. Line-item
+  Col C label cell**, not in the visible label. Line-item
   labels are the **product's own name** (`Footwear`, `Retail Vehicles`) — the
   sub-block header above supplies the metric, so the label does not repeat it — and
   the **same product names in the same order** are repeated in every block (§2, its
   `YoY %`, §3, its `YoY %`, and §4).
 
-  **Indentation is applied with the cell's actual indent property** — openpyxl
-  `Alignment(indent=n)` (`indent=1`, `2`, `3`), the equivalent of Excel's
-  **Home → Increase Indent** (`Alt, H, 6`) — and **never with leading spaces**.
-  Leading spaces are prohibited because the block-header underline
-  (`Font(underline="single")`) draws under the padding characters and produces a
-  ragged rule running left of the text; an actual indent shifts the label without
-  adding any underline-able characters. Padded labels also break `MATCH` /
+  **A label never begins with spaces.** Leading spaces are prohibited because
+  padded labels break `MATCH` /
   `VLOOKUP` against them, and the spaces are invisible in the Excel UI, so a
-  mis-padded row cannot be spotted or corrected by the user. When setting a cell's
-  `Alignment`, keep the existing `horizontal` / `vertical` settings and add
-  `indent=n` — do not replace the whole `Alignment` object, and do not prepend
-  spaces to the string:
+  mis-padded row cannot be spotted or corrected by the user. The renderer applies
+  the indent: a header row states its level in its `indent` field, and a label that
+  begins with a space is reported as an `indent` finding.
 
-  ```python
-  # right
-  c = ws["C12"]; c.value = "Average Selling Price"     # no padding in the string
-  a = c.alignment
-  c.alignment = Alignment(horizontal=a.horizontal, vertical=a.vertical, indent=2)
-
-  # wrong
-  c.value = "    Average Selling Price"                # leading spaces — prohibited
-  ```
-
-  **A block header sits one level shallower than its own line items**, which it frames
-  with their total back at its own level — the styling rules' indent hierarchy, which the
-  renderer applies to every data row from the row's kind. This holds for `Units Sold`,
-  `Selling Price`, every `YoY %` header, `Unit Revenue`, each stream header, and
-  `Consolidated Revenue`. `Unit Economics` is a group header one level above the two
-  sub-block headers it groups (`Units Sold` and `Selling Price` at `indent=2`, their
-  items at `indent=3`).
+  **Only a header states a level.** The renderer sets every data row's indent from the
+  row's kind. `Unit Economics` is a group header
+  one level above the two
+  sub-block headers it groups (`Units Sold` and `Selling Price` at indent level 2).
 
   **Blank rows.** Blocks are separated by **one blank spacer row**. Additionally,
   leave **one blank spacer row directly above a full `YoY %`
@@ -587,35 +564,10 @@ exists, otherwise beneath the `REVENUE` ALL-CAPS header:
   each §5 stream's value, and the §2 / §3 blocks of a single-product build) — those
   sit flush beneath their parent.
 
-- **Border discipline (whole sheet).** **Never use a double-lined border anywhere.**
-  Every subtotal / total row (`Total Units`, `Total Unit Revenue`, `Total Revenue`) is
-  marked with a **single-lined "sum bar"** — a thin border applied **only across
-  the data columns (Col E onward)**, and never a double line. Total rules never run
-  through the label columns (Col A–D).
-
-  **The sum bar sits ABOVE the total — on top of the total cell, never below it.**
-  It is a **thin `top` border on the total row's own data cells**
-  (`Border(top=Side(style="thin"))`), so the rule separates the line items being
-  summed from the total that sums them. Never write the bar as a **`bottom` border
-  on the total row** — that draws the rule underneath the number, which reads as an
-  underline rather than a sum bar — and never as a bottom border on the row above,
-  which puts the rule in the wrong cell's border set even though it lands in the
-  same place on screen.
-
-  ```python
-  # right — thin TOP border on the total row's data cells
-  for col in range(first_data_col, last_data_col + 1):
-      ws.cell(row=total_row, column=col).border = Border(top=Side(style="thin"))
-
-  # wrong — bottom border draws the bar beneath the total
-  ws.cell(row=total_row, column=col).border = Border(bottom=Side(style="thin"))
-  ```
-
-  This applies to **every** row carrying a sum bar, and specifically to
-  **`Total Units`** in the §2 `Units Sold` block and **`Total Unit Revenue`** in §4:
-  in both, the bar sits on **top** of the total row. Reserve
-  the **font underline** (`Font(underline="single")`) for **block / sub-block /
-  `YoY %` headers**; total rows are **bold only** (no label underline).
+- **Totals and the sum bar.** Every subtotal / total row (`Total Units`,
+  `Total Unit Revenue`, `Total Revenue`) is marked with a **sum bar**. A total row
+  states the bar with its `sumbar` field (`../../../render-tool.md`), and the renderer
+  draws it. Total rows are **bold**.
   **A `YoY %` row never carries a sum bar** — a growth rate is not a
   sum, so the `Total Units` row *inside* a `YoY %` block is **bold with
   no sum bar**, even though the `Total Units` row it mirrors carries one.
@@ -623,7 +575,7 @@ exists, otherwise beneath the `REVENUE` ALL-CAPS header:
 - **Memo rows stay visible.** Every **memo** line item (`Memo: Reported <family> —
   <Product>` in §1.2 / §3, `Memo: Total − Reported (must = 0)` in §6) is an ordinary
   visible italic row, as are the reported anchors `Total Revenue (reported)` / `Net
-  Sales (reported)`; no row on the sheet is hidden or collapsed (styling rules). The
+  Sales (reported)`; no row on the sheet is hidden or collapsed. The
   visible layout is exactly the row map below.
 
 - **Number format and units.** Storage, the number-format strings, and the tag grammar
@@ -667,17 +619,17 @@ exists, otherwise beneath the `REVENUE` ALL-CAPS header:
   has two columns, left to right: the **Col D units tag in parentheses** — `(USD in
   <scale>)` and `(<unit>, in <scale>)` mean the scale is set as described above,
   `<unit>` is the product's physical unit; every other tag is written as it goes in the
-  cell — and the note in **square brackets**: the row's real cell indent, then the
-  case-by-case source (`deepKPI INPUT` / `FORMULA`), the projection treatment, and
-  styling (`bold`, `SUM-BAR`, `italic`). Group, sub-block and
+  cell — and the note in **square brackets**: for a header its level (`indent n`),
+  otherwise the case-by-case source (`deepKPI INPUT` / `FORMULA`), the projection
+  treatment, and any row-kind marker (`bold`, `SUM-BAR`, `italic`). Group, sub-block and
   block headers and the `YoY %` label-only rows carry no tag.
 - **Empty data cells show a dash**, not a blank — including every base-column
   `YoY %` cell (there is no prior year to difference against).
 
-### Canonical formatting template (indent / bold / underline / sum-bar map)
+### Canonical row template
 
-Every units build lays its blocks out in exactly this row order and cell formatting.
-**Indent** is the **actual cell indent** (`Alignment(indent=n)`), never leading
+Every units build lays its blocks out in exactly this row order, with these row kinds.
+A header's `indent n` is its level; no label carries leading
 spaces. Extend the product list (`Product 1 … Product k`) to whatever the company
 reports, and repeat the `Unit Economics` group once per unit family where §1.3's
 commensurability rule requires it. **This map is the specification — do not reorder
@@ -687,72 +639,69 @@ it, do not add rows outside it, and do not drop the memo rows.**
 [ store roll-forward — already laid down by locationBuild.md, if the location gate passed ]
 [ … ]
 
-  Unit Economics                     indent 1 · bold + underline            (group header; label only — no data)
-    Units Sold                       indent 2 · bold + underline            (sub-block header; label only — no data)
-    <Product 1>                      indent 2                               (input / backsolve; driven forward)
-    <Product 2>                      indent 2
-    <Product 3>                      indent 2
-    Total Units                      indent 2 · bold · single-lined sum bar ON TOP (= SUM(product rows); derived display, never a driver)
+  Unit Economics                     indent 1                               (group header; label only — no data)
+    Units Sold                       indent 2                               (sub-block header; label only — no data)
+    <Product 1>                                                             (input / backsolve; driven forward)
+    <Product 2>
+    <Product 3>
+    Total Units                      bold · sum bar                         (= SUM(product rows); derived display, never a driver)
     [ blank spacer row ]
-      YoY %           indent 3 · bold + underline            (label only — no data)
-      <Product 1>                    indent 3                               (YoY; PROJECTION DRIVER)
-      <Product 2>                    indent 3                               (YoY; PROJECTION DRIVER)
-      <Product 3>                    indent 3                               (YoY; PROJECTION DRIVER)
-      Total Units                    indent 3 · bold · NO sum bar           (YoY; derived display, never a driver)
+      YoY %           indent 3                               (label only — no data)
+      <Product 1>                                                           (YoY; PROJECTION DRIVER)
+      <Product 2>                                                           (YoY; PROJECTION DRIVER)
+      <Product 3>                                                           (YoY; PROJECTION DRIVER)
+      Total Units                    bold · NO sum bar                      (YoY; derived display, never a driver)
 
     [ blank spacer row ]
-    Selling Price                    indent 2 · bold + underline            (sub-block header; label only — no data)
-    <Product 1>                      indent 2                               (backsolve / input; driven forward)
-    <Product 2>                      indent 2
-    <Product 3>                      indent 2
+    Selling Price                    indent 2                               (sub-block header; label only — no data)
+    <Product 1>                                                             (backsolve / input; driven forward)
+    <Product 2>
+    <Product 3>
       Memo: Reported selling price — <Product n>
-                                     indent 3 · italic (OPTIONAL — only where the company reports its own ASP / AUR)
-    Average Selling Price            indent 2 · plain · NO sum bar          (= Total Unit Revenue ÷ Total Units — weighted, not a sum)
+                                     italic            (OPTIONAL — only where the company reports its own ASP / AUR)
+    Average Selling Price            plain · NO sum bar                     (= Total Unit Revenue ÷ Total Units — weighted, not a sum)
     [ blank spacer row ]
-      YoY %           indent 3 · bold + underline            (label only — no data)
-      <Product 1>                    indent 3                               (YoY; PROJECTION DRIVER)
-      <Product 2>                    indent 3                               (YoY; PROJECTION DRIVER)
-      <Product 3>                    indent 3                               (YoY; PROJECTION DRIVER)
-      Average Selling Price          indent 3 · plain                       (YoY; derived display, never a driver)
+      YoY %           indent 3                               (label only — no data)
+      <Product 1>                                                           (YoY; PROJECTION DRIVER)
+      <Product 2>                                                           (YoY; PROJECTION DRIVER)
+      <Product 3>                                                           (YoY; PROJECTION DRIVER)
+      Average Selling Price          plain                                  (YoY; derived display, never a driver)
 
-  Unit Revenue                       indent 1 · bold + underline            (block header; label only — no data)
-  <Product 1>                        indent 1                               (input / = Units × Price)
-  <Product 2>                        indent 1
-  <Product 3>                        indent 1
-  Total Unit Revenue                 indent 1 · bold · single-lined sum bar ON TOP (= SUM(product rows))
+  Unit Revenue                       indent 1                               (block header; label only — no data)
+  <Product 1>                                                               (input / = Units × Price)
+  <Product 2>
+  <Product 3>
+  Total Unit Revenue                 bold · sum bar                         (= SUM(product rows))
 
-  <Stream 1>                         indent 1 · bold + underline            (block header = the stream's name; label only — no data)
-  Revenue from <Stream 1>            indent 1                               (value row; input / = prior × (1 + p/p))
-    YoY %             indent 2                               (YoY; PROJECTION DRIVER; no blank row above)
+  <Stream 1>                         indent 1                               (block header = the stream's name; label only — no data)
+  Revenue from <Stream 1>                                                   (value row; input / = prior × (1 + p/p))
+    YoY %                                                    (YoY; PROJECTION DRIVER; no blank row above)
 
-  <Stream 2>                         indent 1 · bold + underline            (one block per stream, same shape)
-  Revenue from <Stream 2>            indent 1
-    YoY %             indent 2
+  <Stream 2>                         indent 1                               (block header; one block per stream, same shape)
+  Revenue from <Stream 2>
+    YoY %
 
-  Consolidated Revenue               indent 1 · bold + underline            (sub-section header; NOT all caps, NOT enlarged)
-  Unit Revenue                       indent 1                               (= §4 Total Unit Revenue)
-  Revenue from <Stream 1>            indent 1                               (= that stream's value row; same label)
-  Revenue from <Stream 2>            indent 1
-  Total Revenue                      indent 1 · bold · single-lined sum bar (= Unit Revenue + Σ streams, in BOTH halves; never the reported input)
-    Total Revenue (reported)         indent 2 · input styling · visible (deepKPI input — the anchor the §5 residual reads; historical only)
-    Memo: Total − Reported (must = 0) indent 2 · italic (foot check; historical only)
+  Consolidated Revenue               indent 1                               (sub-section header; NOT all caps)
+  Unit Revenue                                                              (= §4 Total Unit Revenue)
+  Revenue from <Stream 1>                                                   (= that stream's value row; same label)
+  Revenue from <Stream 2>
+  Total Revenue                      bold · sum bar                         (= Unit Revenue + Σ streams, in BOTH halves; never the reported input)
+    Total Revenue (reported)         input · visible                        (deepKPI input — the anchor the §5 residual reads; historical only)
+    Memo: Total − Reported (must = 0) italic                                (foot check; historical only)
 ```
 
 **Rules baked into the map above:**
 
-- **Bold rows** are exactly: `Unit Economics`, `Units Sold`, `Selling Price`, each
+- **Header rows** are `Unit Economics`, `Units Sold`, `Selling Price`, each
   `YoY %` header, `Unit Revenue`, each stream header, and
-  `Consolidated Revenue` (all also **underlined**); plus `Total Units`,
-  `Total Unit Revenue`, and `Total Revenue` (bold + sum bar, **no** underline), and
+  `Consolidated Revenue`. **Bold rows** are exactly `Total Units`,
+  `Total Unit Revenue`, and `Total Revenue` (bold + sum bar), and
   the `Total Units` row inside the units `YoY %` block (bold, **no**
   sum bar). Every other row is plain.
 - **`Average Selling Price` is deliberately plain — not bold, no sum bar.** It is a
   **weighted average**, not a summation, and marking it like a total invites the
   reader (and the next modeler) to treat it as one. The same applies to its row
   inside the price `YoY %` block.
-- **Never underline a total row.** Totals convey themselves with the single-lined sum
-  bar across the data columns (Col E onward) — never a font underline, never a double
-  border.
 - **Forward references are expected and correct.** `Average Selling Price` references
   `Total Unit Revenue`, which sits in the block below it. That is deliberate: it keeps
   the drivers above the revenue they produce, so the build reads top-to-bottom as
@@ -807,7 +756,7 @@ and a `YoY %` sub-block whose per-product rows become the projection
 **Rigor note — `Total Units` is a display, never a driver.** It sums the product
 rows in both halves. Driving `Total Units` forward independently while also driving
 the products would double-drive the block and break the sum; the row would stop
-equalling its own components and the reader would have no way to see it. If the only
+equaling its own components and the reader would have no way to see it. If the only
 volume figure a company reports is a single blended total, that is a
 **single-product build** (§1.3) — not a license to drive the total.
 
@@ -826,26 +775,25 @@ definitional gap to disclose, not an error to correct with an invented adjustmen
 ### 2.2 — Layout
 
 ```
-  Unit Economics                                                              [indent 1; bold + underlined group header — label only — no data]
-    Units Sold                                                                [indent 2; bold + underlined sub-block header — label only — no data]
-      <Product 1>                                       (<unit>, in <scale>)    [indent 3; Cases A1/B: deepKPI INPUT; Case A2: FORMULA = §4 Unit Revenue ÷ §3 Selling Price; projection: = prior col × (1 + p/p)]
-      <Product 2>                                       (<unit>, in <scale>)    [indent 3; …repeat per product, fixed order…]
-      <Product 3>                                       (<unit>, in <scale>)    [indent 3]
-    Total Units                                       (<unit>, in <scale>)    [indent 2, bold; SUM-BAR; FORMULA = SUM(product rows) in both halves]
+  Unit Economics                                                              [indent 1; group header — label only — no data]
+    Units Sold                                                                [indent 2; sub-block header — label only — no data]
+      <Product 1>                                       (<unit>, in <scale>)    [Cases A1/B: deepKPI INPUT; Case A2: FORMULA = §4 Unit Revenue ÷ §3 Selling Price; projection: = prior col × (1 + p/p)]
+      <Product 2>                                       (<unit>, in <scale>)    […repeat per product, fixed order…]
+      <Product 3>                                       (<unit>, in <scale>)
+    Total Units                                       (<unit>, in <scale>)    [bold; SUM-BAR; FORMULA = SUM(product rows) in both halves]
     [ blank spacer row ]
-      YoY %                                                    [indent 3; bold + underlined; label-only row — no data]
-        <Product 1>                                     (%)                     [indent 4; FORMULA = this col ÷ prior col − 1; italic; base col dash; projection: DRIVER]
-        <Product 2>                                     (%)                     [indent 4; …repeat per product…]
-        <Product 3>                                     (%)                     [indent 4]
-      Total Units                                     (%)                     [indent 3, bold, NO sum bar; FORMULA = this col ÷ prior col − 1; derived display, never a driver]
+      YoY %                                                    [indent 3; label-only row — no data]
+        <Product 1>                                     (%)                     [FORMULA = this col ÷ prior col − 1; italic; base col dash; projection: DRIVER]
+        <Product 2>                                     (%)                     […repeat per product…]
+        <Product 3>                                     (%)
+      Total Units                                     (%)                     [bold, NO sum bar; FORMULA = this col ÷ prior col − 1; derived display, never a driver]
 ```
 
 Zero blank rows within the block except the single spacer above the
 `YoY %` sub-block (which heads two or more trend rows in any
 multi-product build; a single-product build gets **no** blank row there). One blank
 spacer row follows the block, before `Selling Price`. `YoY %` is a
-**label-only** row — no data in the period columns — and its trend rows sit one
-indent deeper at `indent=3`.
+**label-only** row — no data in the period columns.
 
 ### 2.3 — The formulas (cell-by-cell)
 
@@ -855,12 +803,12 @@ column.
 
 | Row (plain Col C label) | Lays when | Units (Col D) | Base (leftmost) column | Chained column (N > base) | Comment on Col C label cell |
 |---|---|---|---|---|---|
-| `Unit Economics` *(group header)* | | — | dash | dash | `"Group header for the Units Sold and Selling Price sub-blocks. No values."` |
-| `Units Sold` *(sub-block header)* | | — | dash | dash | `"Sub-block header; heads the per-product volume rows. No values."` |
+| `Unit Economics` *(group header)* | | — | no cell | no cell | `"Group header for the Units Sold and Selling Price sub-blocks. No values."` |
+| `Units Sold` *(sub-block header)* | | — | no cell | no cell | `"Sub-block header; heads the per-product volume rows. No values."` |
 | `<Product n>` — **Cases A1 / B** | | `(<unit>, in <scale>)` | deepKPI **input** — reported units sold | historical: same input; **projection:** `= <prior col> × (1 + <YoY %: Product n, this col>)` | `"Reported units sold — <product>, <basis: gross/net of returns>, stored in <ones\|thousands\|millions>. Projection: compounds off its YoY % driver."` |
 | `<Product n>` — **Case A2** | | `(<unit>, in <scale>)` | historical: `= <§4 Unit Revenue — Product n, this col> ÷ <§3 Selling Price — Product n, this col>` | historical: same backsolve; **projection:** `= <prior col> × (1 + <YoY %: Product n, this col>)` | `"Backsolve: product revenue ÷ selling price. Projection: compounds off its YoY % driver."` |
 | `Total Units` | | `(<unit>, in <scale>)` | `= SUM(<product rows>, this col)` | same | `"= Σ units sold across products. Same physical unit throughout. Derived display — never a driver."` |
-| `YoY %` *(label row)* | | — | dash | dash | `"Label row; heads the per-product volume trend rows. No values."` |
+| `YoY %` *(label row)* | | — | no cell | no cell | `"Label row; heads the per-product volume trend rows. No values."` |
 | `<Product n>` *(under YoY %)* | | `(%)` | dash | `= <this col Units Sold — Product n> ÷ <prior col Units Sold — Product n> − 1` | `"Volume growth, period over period. Historical: derived. Projection: DRIVER (seeded by the default seed)."` |
 | `Total Units` *(under YoY %)* | | `(%)` | dash | `= <this col Total Units> ÷ <prior col Total Units> − 1` | `"Total volume growth, period over period. Derived display — never a driver; it is the mix-weighted result of the per-product drivers."` |
 
@@ -877,15 +825,14 @@ value against the 10-K's key-metrics table before transcribing (§0.1).
       was **converted to base units on ingest**, and has its **display** scale tagged
       in Col D.
 - [ ] All products in the block share the **same physical unit**; `Total Units` is a
-      live `SUM` with a single-lined sum bar in **every** column, and that bar is a
-      **thin `top` border on the `Total Units` row** — above the total, never below.
+      live `SUM` with a sum bar in **every** column.
 - [ ] `Total Units` is **not** a driver, in either half.
 - [ ] Each product has a `YoY %` trend row, **dash in the base
       column**, and `Total Units` has one as a derived display (bold, **no** sum bar).
 - [ ] One blank spacer row sits directly above the `YoY %` sub-block
       (multi-product builds only).
 - [ ] Any **53-week year** in the window is flagged; if it is `N`, the volume growth seed is on the issuer's 52-week basis or from `N−1`, and the comment says so.
-- [ ] After recalculation, **zero formula errors**.
+- [ ] `render_model` returns empty `cell_errors` (**zero formula errors**).
 
 ---
 
@@ -943,18 +890,18 @@ not a number to adopt.
 ### 3.2 — Layout
 
 ```
-    Selling Price                                                             [indent 2; bold + underlined sub-block header — label only — no data]
-      <Product 1>                                       (USD per <unit>)        [indent 3; Case A1: FORMULA = §4 Unit Revenue ÷ §2 Units Sold; Cases A2/B: deepKPI INPUT; projection: = prior col × (1 + p/p)]
-      <Product 2>                                       (USD per <unit>)        [indent 3; …repeat per product, same order as §2…]
-      <Product 3>                                       (USD per <unit>)        [indent 3]
-      Memo: Reported selling price — <Product n>      (USD per <unit>)        [indent 3; italic; deepKPI INPUT — optional, only where a reported ASP/AUR exists; visible]
-      Average Selling Price                             (USD per <unit>)        [indent 3, plain, NO sum bar; FORMULA = §4 Total Unit Revenue ÷ §2 Total Units in both halves]
+    Selling Price                                                             [indent 2; sub-block header — label only — no data]
+      <Product 1>                                       (USD per <unit>)        [Case A1: FORMULA = §4 Unit Revenue ÷ §2 Units Sold; Cases A2/B: deepKPI INPUT; projection: = prior col × (1 + p/p)]
+      <Product 2>                                       (USD per <unit>)        […repeat per product, same order as §2…]
+      <Product 3>                                       (USD per <unit>)
+      Memo: Reported selling price — <Product n>      (USD per <unit>)        [italic; deepKPI INPUT — optional, only where a reported ASP/AUR exists; visible]
+      Average Selling Price                             (USD per <unit>)        [plain, NO sum bar; FORMULA = §4 Total Unit Revenue ÷ §2 Total Units in both halves]
     [ blank spacer row ]
-      YoY %                                                    [indent 3; bold + underlined; label-only row — no data]
-        <Product 1>                                     (%)                     [indent 4; FORMULA = this col ÷ prior col − 1; italic; base col dash; projection: DRIVER]
-        <Product 2>                                     (%)                     [indent 4; …repeat per product…]
-        <Product 3>                                     (%)                     [indent 4]
-        Average Selling Price                           (%)                     [indent 4, plain; FORMULA = this col ÷ prior col − 1; derived display, never a driver]
+      YoY %                                                    [indent 3; label-only row — no data]
+        <Product 1>                                     (%)                     [FORMULA = this col ÷ prior col − 1; italic; base col dash; projection: DRIVER]
+        <Product 2>                                     (%)                     […repeat per product…]
+        <Product 3>                                     (%)
+        Average Selling Price                           (%)                     [plain; FORMULA = this col ÷ prior col − 1; derived display, never a driver]
 ```
 
 Any `Memo: Reported selling price — <Product n>` rows sit together as visible italic
@@ -967,12 +914,12 @@ spacer row follows the block, before `Unit Revenue`.
 
 | Row (plain Col C label) | Lays when | Units (Col D) | Base (leftmost) column | Chained column (N > base) | Comment on Col C label cell |
 |---|---|---|---|---|---|
-| `Selling Price` *(sub-block header)* | | — | dash | dash | `"Sub-block header; heads the per-product price rows. No values."` |
+| `Selling Price` *(sub-block header)* | | — | no cell | no cell | `"Sub-block header; heads the per-product price rows. No values."` |
 | `<Product n>` — **Case A1** | | `(USD per <unit>)` | historical: `= <§4 Unit Revenue — Product n, this col> ÷ <§2 Units Sold — Product n, this col>` | historical: same backsolve; **projection:** `= <prior col> × (1 + <YoY %: Product n, this col>)` | `"Backsolve: product revenue ÷ units sold. Projection: compounds off its YoY % driver."` |
 | `<Product n>` — **Cases A2 / B** | | `(USD per <unit>)` | deepKPI **input** — reported selling price / ASP / AUR / revenue per unit | historical: same input; **projection:** `= <prior col> × (1 + <YoY %: Product n, this col>)` | `"Reported selling price — <product>, <basis>. Projection: compounds off its YoY % driver."` |
 | `Memo: Reported selling price — <Product n>` *(optional, italic)* | | `(USD per <unit>)` | deepKPI **input** — the company's own ASP / AUR | same input; **blank (dash) in every projection column** | *(no comment — input memo; cross-check vs. the derived price; record the basis gap in the Notes)* |
 | `Average Selling Price` | | `(USD per <unit>)` | `= <§4 Total Unit Revenue, this col> ÷ <§2 Total Units, this col>` | same | `"Revenue-weighted ASP = total unit revenue ÷ total units. NOT an average of the product price rows. Derived display — never a driver."` |
-| `YoY %` *(label row)* | | — | dash | dash | `"Label row; heads the per-product price trend rows. No values."` |
+| `YoY %` *(label row)* | | — | no cell | no cell | `"Label row; heads the per-product price trend rows. No values."` |
 | `<Product n>` *(under YoY %)* | | `(%)` | dash | `= <this col Selling Price — Product n> ÷ <prior col Selling Price — Product n> − 1` | `"Price growth, period over period. Historical: derived. Projection: DRIVER (seeded by the default seed)."` |
 | `Average Selling Price` *(under YoY %)* | | `(%)` | dash | `= <this col Average Selling Price> ÷ <prior col Average Selling Price> − 1` | `"Blended ASP growth, period over period. Derived display — moves with both price and mix; never a driver."` |
 
@@ -1005,8 +952,8 @@ spacer row follows the block, before `Unit Revenue`.
       cross-check, with the basis gap in the Notes line of §1.2.
 - [ ] Each product has a `YoY %` trend row, **dash in the base
       column**; one blank spacer row sits above the sub-block (multi-product builds).
-- [ ] After recalculation, **zero formula errors** and **no circular reference**
-      between §3 and §4 in any single column.
+- [ ] `render_model` returns empty `cell_errors` (**zero formula errors**) and there is
+      **no circular reference** between §3 and §4 in any single column.
 
 ---
 
@@ -1034,8 +981,7 @@ into the consolidated table.
   halves**, because nothing anchors it (§1.2). The row's formula does not change
   across the boundary; only the units and price rows feeding it do.
 - **`Total Unit Revenue`** is a live `SUM` in both halves and carries the
-  single-lined sum bar **on top of the row** — a thin `top` border across the data
-  columns, never a border beneath the total.
+  sum bar.
 
 **This block has no `YoY %` sub-block.** Product revenue growth is the
 arithmetic consequence of the volume and price drivers already visible two blocks
@@ -1051,11 +997,11 @@ groups, summed to a single `Total Unit Revenue`.
 ### 4.2 — Layout
 
 ```
-  Unit Revenue                                                                [indent 1; bold + underlined block header — label only — no data]
-    <Product 1>                                         (USD in <scale>)        [indent 2; Cases A1/A2: deepKPI INPUT historical; Case B: FORMULA = Units × Price; projection: FORMULA = Units × Price]
-    <Product 2>                                         (USD in <scale>)        [indent 2; …repeat per product, same order as §2 / §3…]
-    <Product 3>                                         (USD in <scale>)        [indent 2]
-  Total Unit Revenue                                  (USD in <scale>)        [indent 1, bold; SUM-BAR; FORMULA = SUM(product rows) in both halves]
+  Unit Revenue                                                                [indent 1; block header — label only — no data]
+    <Product 1>                                         (USD in <scale>)        [Cases A1/A2: deepKPI INPUT historical; Case B: FORMULA = Units × Price; projection: FORMULA = Units × Price]
+    <Product 2>                                         (USD in <scale>)        […repeat per product, same order as §2 / §3…]
+    <Product 3>                                         (USD in <scale>)
+  Total Unit Revenue                                  (USD in <scale>)        [bold; SUM-BAR; FORMULA = SUM(product rows) in both halves]
 ```
 
 Zero blank rows within the block; one blank spacer row after it. These rows are the
@@ -1066,7 +1012,7 @@ and tag.
 
 | Row (plain Col C label) | Lays when | Units (Col D) | Base (leftmost) column | Chained column (N > base) | Comment on Col C label cell |
 |---|---|---|---|---|---|
-| `Unit Revenue` *(block header)* | | — | dash | dash | `"Block header; heads the per-product revenue rows. No values."` |
+| `Unit Revenue` *(block header)* | | — | no cell | no cell | `"Block header; heads the per-product revenue rows. No values."` |
 | `<Product n>` — **Cases A1 / A2** | | `(USD in <scale>)` | deepKPI **input** — reported product revenue (the anchor) | historical: same input; **projection:** `= <§2 Units Sold — Product n, this col> × <§3 Selling Price — Product n, this col>` | `"Historical: reported product revenue (input, the anchor the <price\|units> backsolve uses). Projection: = units × price."` |
 | `<Product n>` — **Case B** | | `(USD in <scale>)` | `= <§2 Units Sold — Product n, this col> × <§3 Selling Price — Product n, this col>` | same formula in both halves | `"= units × price. Constructed, not anchored to a reported revenue line — see the Notes."` |
 | `Total Unit Revenue` | | `(USD in <scale>)` | `= SUM(<product rows>, this col)` | same | `"= Σ product revenue across every product and every Unit Economics group. Carried into the consolidated revenue table."` |
@@ -1082,11 +1028,10 @@ and tag.
       stated in the Notes line of §1.2.
 - [ ] `Units × Price` returns the revenue exactly with **no constant on either
       side** — both rows are on base units (Rule 1).
-- [ ] `Total Unit Revenue` is a live `SUM` with a single-lined sum bar in **every**
-      column, and that bar is a **thin `top` border on the `Total Unit Revenue`
-      row** — above the total, never below.
+- [ ] `Total Unit Revenue` is a live `SUM` with a sum bar in **every**
+      column.
 - [ ] **No `YoY %` sub-block** was added to this section.
-- [ ] After recalculation, **zero formula errors**, and in Cases A1 / A2
+- [ ] `render_model` returns empty `cell_errors` (**zero formula errors**), and in Cases A1 / A2
       `Units × Price` reproduces the reported product revenue exactly in every
       historical column (it does, by construction — verify it anyway).
 
@@ -1196,31 +1141,31 @@ revenue, the residual block is omitted.
 ### 5.3 — Layout (per stream)
 
 ```
-  <Stream 1>                                                                  [indent 1; bold + underlined block header = the stream's name; label only — no data]
-    Revenue from <Stream 1>                             (USD in <scale>)        [indent 2; deepKPI INPUT historical; projection: = prior col × (1 + YoY %)]
-      YoY %                              (%)                     [indent 3; FORMULA historical = this col ÷ prior col − 1; DRIVER in projection (the default seed: guided, else the latest change, then flat); italic; no blank row above]
+  <Stream 1>                                                                  [indent 1; block header = the stream's name; label only — no data]
+    Revenue from <Stream 1>                             (USD in <scale>)        [deepKPI INPUT historical; projection: = prior col × (1 + YoY %)]
+      YoY %                              (%)                     [FORMULA historical = this col ÷ prior col − 1; DRIVER in projection (the default seed: guided, else the latest change, then flat); italic; no blank row above]
 
-  <Stream 2>                                                                  [indent 1; bold + underlined block header — one block per stream, same shape]
-    Revenue from <Stream 2>                             (USD in <scale>)        [indent 2]
-      YoY %                              (%)                     [indent 3]
+  <Stream 2>                                                                  [indent 1; block header — one block per stream, same shape]
+    Revenue from <Stream 2>                             (USD in <scale>)
+      YoY %                              (%)
 
-  Other                                                                       [indent 1; bold + underlined block header — the residual; only if the identified streams do not exhaust]
-    Other Revenue                                       (USD in <scale>)        [indent 2; FORMULA historical = Reported Total − Total Unit Revenue − Σ named streams; projection: = the driver row beneath × (Total Unit Revenue + Σ named streams), this col]
-      Other Revenue — % of modeled revenue                (% of modeled revenue)  [indent 3; FORMULA historical = Other Revenue ÷ (Total Unit Revenue + Σ named streams); DRIVER in projection (the default seed: guided, else the latest year, then flat); visible — its historical cells are the fit diagnostic]
+  Other                                                                       [indent 1; block header — the residual; only if the identified streams do not exhaust]
+    Other Revenue                                       (USD in <scale>)        [FORMULA historical = Reported Total − Total Unit Revenue − Σ named streams; projection: = the driver row beneath × (Total Unit Revenue + Σ named streams), this col]
+      Other Revenue — % of modeled revenue                (% of modeled revenue)  [italic; FORMULA historical = Other Revenue ÷ (Total Unit Revenue + Σ named streams); DRIVER in projection (the default seed: guided, else the latest year, then flat); visible — its historical cells are the fit diagnostic]
 ```
 
-Each stream's header row is **bold + underlined at `indent=1`** with dashes in the
-data columns and carries the stream's name as the issuer captions it; the value row
-beneath it is a **plain `indent=1`** row labeled `Revenue from <Stream>` — the same
+Each stream's header row is at **indent level 1**, has no cells (its period cells
+are empty), and carries the stream's name as the issuer captions it; the value row
+beneath it is a **plain** row labeled `Revenue from <Stream>` — the same
 label §6 uses when it restates the row — (no bold, no sum bar — a stream is a single
 reported figure, not a sum); its `YoY %`
-row is at **`indent=2`**, italic, immediately beneath with **no blank row above it**
+row is italic, immediately beneath with **no blank row above it**
 (it heads a single trend row). **One blank spacer row separates one stream's block
 from the next**, and from `Consolidated Revenue`.
 
 Name each block header after the stream as the issuer reports it — `Licensing`,
 `Franchise`, `Membership Fees`, `Financing and Other Income`, `Advertising` — spelled
-out, dash-separated qualifiers, per the styling rules — and label its value row
+out, dash-separated qualifiers — and label its value row
 `Revenue from <that name>`. The residual block is headed `Other` with the value row
 `Other Revenue`. Keep the streams in a **stable order** and repeat that order in §6.
 
@@ -1228,7 +1173,7 @@ out, dash-separated qualifiers, per the styling rules — and label its value ro
 
 | Row (plain Col C label) | Lays when | Units (Col D) | Base (leftmost) column | Chained column (N > base) | Comment on Col C label cell |
 |---|---|---|---|---|---|
-| `<Stream n>` *(block header)* | | — | dash | dash | `"Block header for a non-unit revenue stream. No values."` |
+| `<Stream n>` *(block header)* | | — | no cell | no cell | `"Block header for a non-unit revenue stream. No values."` |
 | `Revenue from <Stream n>` *(value row)* | | `(USD in <scale>)` | deepKPI **input** — reported stream revenue (or `= <% input> × <Total Revenue>` for a percentage-derived channel) | historical: same; **projection:** `= <prior col> × (1 + <YoY %, this col>)` | `"<Reported \| derived-from-percentage> non-unit revenue. Projection: compounds off its YoY % driver."` |
 | `Other Revenue` *(residual value row)* | DATA_DEPENDENT | `(USD in <scale>)` | historical: `= <§6 Total Revenue (reported), this col> − <§4 Total Unit Revenue, this col> − SUM(<identified stream rows>, this col)` | **projection:** `= <Other Revenue — % of modeled revenue, this col> × (<§4 Total Unit Revenue, this col> + SUM(<identified stream rows>, this col))` | `"Residual = reported total − total unit revenue − identified streams. Makes the consolidated revenue table's partition exhaustive. Projection: a share of modeled revenue, off the driver row beneath — it cannot stay a plug (there is no reported total to plug against, and it would be circular)."` |
 | `Other Revenue — % of modeled revenue` *(driver row under the residual, in place of its `YoY %`; visible)* | DATA_DEPENDENT | `(% of modeled revenue)` | `= <Other Revenue, this col> ÷ (<§4 Total Unit Revenue, this col> + SUM(<identified stream rows>, this col))` | **projection: DRIVER** — red font + dashed border, default seed (guided, else the latest year, then flat) | `"The residual's share of the revenue the build models (unit revenue + named streams). Historical: the fit diagnostic — low single digits expected; double digits = a large stream unmodeled, a wrong price basis or a wrong units universe. Projection: driver, guided or else the latest year, then flat."` |
@@ -1255,10 +1200,10 @@ makes the build foot.
       block, headed `Other` with the value row `Other Revenue` — never `Unit Revenue`.
 - [ ] The residual is **small and stable**; a large or sign-flipping residual was
       investigated, not absorbed.
-- [ ] Each stream is its own mini-block (bold + underlined header, plain value row,
-      `YoY %` at `indent=2` with **no** blank row above it), separated
+- [ ] Each stream is its own mini-block (header, plain value row,
+      `YoY %` with **no** blank row above it), separated
       from the next by **one** blank spacer row.
-- [ ] After recalculation, **zero formula errors**.
+- [ ] `render_model` returns empty `cell_errors` (**zero formula errors**).
 
 ---
 
@@ -1323,22 +1268,22 @@ checked, by two different rows:
 ### 6.2 — Layout
 
 ```
-  Consolidated Revenue                                                        [indent 1; bold + underlined sub-section header — NOT all caps, NOT enlarged; it is still under REVENUE]
-    Unit Revenue                                        (USD in <scale>)        [indent 2; FORMULA = §4 Total Unit Revenue, this col]
-    Revenue from <Stream>                               (USD in <scale>)        [indent 2; FORMULA = that stream's value row, this col — same label; one row per stream inside net sales, same order as §5]
-    Other Revenue                                       (USD in <scale>)        [indent 2; FORMULA = the §5 residual value row, this col; only if §5 has one]
-  Net Sales                                           (USD in <scale>)        [indent 1, bold; SUM-BAR; FORMULA = Unit Revenue + SUM(rows above) in BOTH halves; ONLY when the issuer reports a separate revenue face line]
-    Net Sales (reported)                              (USD in <scale>)        [indent 2; deepKPI INPUT — pale-green, hyperlinked, visible; historical only — dash in projections; ONLY with Net Sales]
-    Revenue from <Stream>                               (USD in <scale>)        [indent 2; FORMULA = that stream's value row, this col — same label; one row per stream that is its own face line]
-  Total Revenue                                       (USD in <scale>)        [indent 1, bold; SUM-BAR; FORMULA = Net Sales + SUM(face-line stream rows), or Unit Revenue + SUM(stream rows) when no Net Sales row — in BOTH halves]
-    Total Revenue (reported)                          (USD in <scale>)        [indent 2; deepKPI INPUT — the anchor the §5 residual reads; pale-green, hyperlinked, visible; historical only — dash in projections]
-    Memo: Total − Reported (must = 0)                 (USD in <scale>)        [indent 2; italic; FORMULA check; historical only — dash in projections; visible]
+  Consolidated Revenue                                                        [indent 1; sub-section header — NOT all caps; it is still under REVENUE]
+    Unit Revenue                                        (USD in <scale>)        [FORMULA = §4 Total Unit Revenue, this col]
+    Revenue from <Stream>                               (USD in <scale>)        [FORMULA = that stream's value row, this col — same label; one row per stream inside net sales, same order as §5]
+    Other Revenue                                       (USD in <scale>)        [FORMULA = the §5 residual value row, this col; only if §5 has one]
+  Net Sales                                           (USD in <scale>)        [bold; SUM-BAR; FORMULA = Unit Revenue + SUM(rows above) in BOTH halves; ONLY when the issuer reports a separate revenue face line]
+    Net Sales (reported)                              (USD in <scale>)        [deepKPI INPUT — pale-green, hyperlinked, visible; historical only — dash in projections; ONLY with Net Sales]
+    Revenue from <Stream>                               (USD in <scale>)        [FORMULA = that stream's value row, this col — same label; one row per stream that is its own face line]
+  Total Revenue                                       (USD in <scale>)        [bold; SUM-BAR; FORMULA = Net Sales + SUM(face-line stream rows), or Unit Revenue + SUM(stream rows) when no Net Sales row — in BOTH halves]
+    Total Revenue (reported)                          (USD in <scale>)        [deepKPI INPUT — the anchor the §5 residual reads; pale-green, hyperlinked, visible; historical only — dash in projections]
+    Memo: Total − Reported (must = 0)                 (USD in <scale>)        [italic; FORMULA check; historical only — dash in projections; visible]
 ```
 
-The `Consolidated Revenue` header is **bold + underlined at `indent=1`** and is
-**not** all caps or enlarged — it is a sub-section under the `REVENUE` header, not a
-top-level section header. `Total Revenue` is **bold** with a **single-lined sum bar**
-across the data columns — no double border, no label underline. The two memo rows sit
+The `Consolidated Revenue` header is at **indent level 1** and is
+**not** all caps — it is a sub-section under the `REVENUE` header, not a
+top-level section header. `Total Revenue` is **bold** with a **sum bar**.
+The two memo rows sit
 immediately beneath it as visible italic rows. Every row here is a **restatement** — a
 live reference to the row it names, never a re-entered value and never a second copy
 of a deepKPI input.
@@ -1347,7 +1292,7 @@ of a deepKPI input.
 
 | Row (plain Col C label) | Lays when | Units (Col D) | Cell formula | Comment on Col C label cell |
 |---|---|---|---|---|
-| `Consolidated Revenue` *(header)* | | — | dash | `"Sub-section header. No values."` |
+| `Consolidated Revenue` *(header)* | | — | no cell | `"Sub-section header. No values."` |
 | `Unit Revenue` | | `(USD in <scale>)` | `= <§4 Total Unit Revenue, this col>` | `"= total unit revenue (Σ units × price across products). Restated, not re-entered."` |
 | `Revenue from <Stream>` *(one per stream inside net sales)* | | `(USD in <scale>)` | `= <that stream's §5 value row, this col>` — same label as that row | `"= the stream block's value (reported input historical / driver-compounded projection). Inside the issuer's net sales line."` |
 | `Other Revenue` *(residual, if §5 has one)* | DATA_DEPENDENT | `(USD in <scale>)` | `= <§5 Other Revenue value row, this col>` | `"= the residual non-unit revenue."` |
@@ -1370,34 +1315,28 @@ of a deepKPI input.
 - [ ] The stream rows listed here are **exactly** the streams built in §5, in the
       same order — none missing, none invented.
 - [ ] `Total Revenue` is a live **`SUM` formula in every column, historical and
-      projected** — **not** the reported input — bold with a single-lined sum bar
+      projected** — **not** the reported input — bold with a sum bar
       throughout; `Net Sales` likewise, laid **iff** the issuer reports a separate
       revenue face line, with each stream placed above or below it per its §5.2
-      classification; the `Consolidated Revenue` header is bold + underlined but
-      not all caps or enlarged.
+      classification; the `Consolidated Revenue` header is
+      not all caps.
 - [ ] `Total Revenue (reported)` is the deepKPI **input** and is the *only* place
       the reported total appears, so the foot check compares two independently
       constructed numbers.
 - [ ] `Memo: Total − Reported (must = 0)` evaluates to **0** in **every** historical
-      column after recalculation.
+      column of the rendered `values`.
 - [ ] The wiring memo `Memo: Total − Reported (must = 0)` is **blank (dash)** in
       every projection column and is a visible italic row; the §5
       driver row `Other Revenue — % of modeled revenue` (where a residual exists) is
       **visible** and its historical cells read **low single digits** — or the cause
       is identified and stated in the row's comment.
 - [ ] `Total Revenue` is **not** a driver in either half.
-- [ ] **Indentation across the whole build is real cell indent**, not padding:
-      every Col C label satisfies `value == value.lstrip()`, and each row's level
-      matches the **Canonical formatting template** via `Alignment(indent=n)`
-      (`Alt, H, 6`). Sweep the sheet programmatically before delivering — the
+- [ ] **No Col C label begins with a space**, and each header's level
+      matches the **Canonical row template**. The
       product names repeat across §2, §3 and §4, so a single padded label breaks
-      the parallelism and the header underlines.
-- [ ] Applying the indent **preserved** each cell's existing `horizontal` /
-      `vertical` alignment (no bare `Alignment(indent=n)` that wipes the rest).
-- [ ] Every **block header** sits at the **same indent** as its own line items
-      (bold + underline sets it apart), with `Unit Economics` at `indent=1` as the
-      one documented exception.
-- [ ] After recalculation there are **zero formula errors** anywhere in the build,
+      the parallelism; the render reports one as an
+      `indent` finding.
+- [ ] `render_model` returns empty `cell_errors`: **zero formula errors** anywhere in the build,
       and **no circular references**.
 
 ---
@@ -1532,7 +1471,7 @@ Total Revenue 14,600` = reported — foot check **0**.
 
 ## Projections (forecast years)
 
-After the **historical** build above (§0 – §7) is laid down, recalculated and footed
+After the **historical** build above (§0 – §7) is laid down, rendered and footed
 (the §6 `Total − Reported (must = 0)` check passes in every historical column),
 **extend the entire build into the projection window** before the downstream handoff
 (§8). The projection window is the **five fiscal years after the last historical
@@ -1555,25 +1494,20 @@ In particular, **`Total Units`, `Average Selling Price`, every `Unit Revenue` ro
 `Total Unit Revenue`, and `Total Revenue` are never drivers** — they are computed
 results, and driving any of them would break the identity the build is built on.
 
-### Driver styling (applies to every projection driver)
+### Driver cells (applies to every projection driver)
 
-Mark **every** projection driver cell so it reads as a forward assumption — visually
-distinct from both the formula cells and the historical deepKPI input cells:
+Every projection driver cell is a `driver` cell (`../../../render-tool.md`), which the
+renderer shows as a forward assumption — visually distinct from both the
+formula cells and the historical deepKPI input cells:
 
-- **Font color red** — the "estimated / external values"
-  convention in `../../../../_common/revelata-excel-styling-rules.md`.
-- **A dashed box on all four sides of each individual driver cell** (openpyxl
-  `Side(border_style="dashed")` on `left`, `right`, `top`, `bottom` — one complete box
-  **per cell**, applied **after** any shared row-border pass so a later border write
-  cannot overwrite the box). Do **not** reduce it to a single bottom border.
+- **Red, in a dashed box** — the convention for estimated / external values.
 - **No pale-green fill and no hyperlink** — projection drivers are assumptions, not
   deepKPI-sourced actuals.
-- **Exception to the "formulas are black" rule.** A projection driver keeps the red
-  font + dashed box **even though its default value is a live formula** (the seeding
-  formula below). The red/dashed treatment marks it as the intended override point.
-  Every **non-driver** projection cell keeps standard formula styling — black font,
-  no fill, no dashed box — identical to its historical styling, dragged one column
-  right.
+- **Exception to the "formulas are black" rule.** A projection driver is a `driver`
+  cell **even though its default value is a live formula** (the seeding formula
+  below). The red/dashed look marks it as the intended override point; every
+  **non-driver** projection cell is an ordinary black formula cell, the same kind as
+  its historical cell, dragged one column right.
 
 ### Driver value methodology (the default seeds)
 
@@ -1590,7 +1524,7 @@ Two seed rules, applied by driver **type**:
     `Other Revenue — % of modeled revenue`, seeded by the same default-seed rule; see Part 4.
 
 The modeler may type a specific assumption over any driver cell; the red/dashed
-styling flags exactly which cells are meant to be overwritten. Anchor the forward
+look flags exactly which cells are meant to be overwritten. Anchor the forward
 assumptions on the historical trend plus management guidance, disclosed pricing
 actions, inflation, and any announced product-mix shift — not on an unexplained
 number.
@@ -1681,7 +1615,7 @@ number.
 - **No total or blended row is a driver.** `Total Units`, `Average Selling Price`,
   every `Unit Revenue` row, `Total Unit Revenue`, and `Total Revenue` carry **no**
   red/dashed cells anywhere in the projection block.
-- **Recalculate** (LibreOffice / the xlsx skill's `recalc.py`) → **zero formula
+- **Render** (`render_model`) → `cell_errors` empty: **zero formula
   errors**, and **no circular references** (confirm §3 ↔ §4 is a one-directional
   reference within each column, and that the §5 residual is a share of modeled revenue rather
   than a subtraction in projection).
@@ -1697,7 +1631,13 @@ number.
   goes negative or to zero; no price or volume compounds to an implausible level by
   `N+5`. Check the **cumulative** effect of each driver, not just the annual rate — a
   +8% price driver held flat for five years is **+47%**, and combined with a +5%
-  volume driver it is **+87%** on that product's revenue.
+  volume driver it is **+87%** on that product's revenue. Where a default seed
+  fails this check, the seed stands as the driver value methodology above gives it:
+  a build never drops a year, averages years or holds a price or volume driver at
+  zero on its own judgment. The driver's comment names the anomaly in analyst
+  language (*"FY<N> <volume / price> change of <x>% is a move from <a> to <b>;
+  compounded it reaches about <c> by FY<N+5>; the analyst may override"*) and the
+  seed is unchanged.
 - **Mix sanity.** Compare `Average Selling Price` at `N+5` to `N`. If the blended ASP
   moves sharply while every product's price driver is modest, the volume drivers are
   shifting mix hard — confirm that is intended and note it.
@@ -1706,10 +1646,10 @@ number.
 
 ## Section 8 — Downstream handoff
 
-After the build is laid down, recalculated and footed:
+After the build is laid down, rendered and footed:
 
-- Confirm **zero formula errors** and **no circular references** (LibreOffice /
-  `recalc.py`).
+- Confirm **zero formula errors** and **no circular references** (`cell_errors`
+  is empty).
 - Confirm the **foot**: `Memo: Total − Reported (must = 0)` equals **0** in every
   historical column, and `Total Revenue` is the assembled sum in every projection
   column.

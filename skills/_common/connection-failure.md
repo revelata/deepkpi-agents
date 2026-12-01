@@ -15,21 +15,30 @@ The user is **not signed in** when any one of these holds:
   `company_summary_search`, `get_company_summary`, `get_company_segments`,
   `list_sec_filing_markdowns`, `get_sec_filing_markdown`) are missing from your tool
   list, including from any deferred-tool or tool-search listing.
-- The only tools for the Revelata or deepKPI server are sign-in tools: a tool whose
+- The only tools for the deepKPI server are sign-in tools: a tool whose
   name ends in `authenticate` (for example `mcp__plugin_revelata_revelata__authenticate`),
   or whose description says the server "requires authentication".
 - A deepKPI call fails with HTTP 401 or 403, or with a message such as
   "unauthorized", "authentication required", "invalid token", "token expired",
-  "not connected" or "please sign in".
+  "not connected", "please sign in", "sign in again" or "re-authenticate". This
+  includes a user who signed in before and whose session has since expired: the
+  deepKPI tools are all present and the call fails with one of these messages.
+
+**Which server is the deepKPI server.** It is the one that offers the deepKPI tools
+listed above, at `deepkpi-mcp.revelata.com`. Revelata may offer other servers in the
+same session, for other products. A tool of one of those is not a deepKPI tool, even
+though its name or description says Revelata.
 
 When the user is not signed in, do this before anything else in the skill, and do
 not call any other data source:
 
-1. **If a sign-in tool for the Revelata or deepKPI server is available, call it now.**
+1. **If a sign-in tool for the deepKPI server is available, call it now.**
    It returns a sign-in link. Do not ask permission first, because the user asked
    for data that needs sign-in. If several servers offer a sign-in tool, use the one
-   whose name or description mentions Revelata, deepKPI or
-   `deepkpi-mcp.revelata.com`.
+   that belongs to the deepKPI server: its name carries the same server name as the
+   deepKPI tools, or its description names deepKPI or `deepkpi-mcp.revelata.com`.
+   Never call the sign-in tool of another server, Revelata's or anyone else's: where
+   none belongs to the deepKPI server, no sign-in tool is available.
 2. **Send the user one short message** that gives the link and says what happens
    next. Use the link the sign-in tool returned. If no sign-in tool is available,
    replace the link with the steps for the user's app from the list after these
@@ -41,6 +50,10 @@ not call any other data source:
    > No account yet? The same page lets you create one for free, and every account
    > gets 100 free credits a month. When you've signed in, reply **done** and I'll
    > pick up your request where it left off.
+
+   Where the user had signed in before and the session has expired, say that the
+   deepKPI sign-in has expired, give the link or the steps for the user's app, and
+   leave out the "No account yet?" sentence.
 
    Do not add a list of possible causes, do not describe it as an error, and do not
    offer to use other sources.

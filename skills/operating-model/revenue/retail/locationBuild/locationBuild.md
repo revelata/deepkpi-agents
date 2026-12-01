@@ -6,15 +6,14 @@ description: >
   (`revenue/retail/retail.md`) BEFORE it routes to a revenue sub-build, whenever
   the shared KPI inventory contains a **total store / location count** KPI for
   the company (the LOCATION GATE). Receives the resolved `company_id`, official
-  company name, workbook path, and the shared KPI inventory; lays out a
+  company name, the build directory, and the shared KPI inventory; lays out a
   per-banner store unit roll-forward (Stores, Openings, Closures) beneath a
-  bold + underlined `Location Build` header nested under the `REVENUE` ALL-CAPS
+  `Location Build` header nested under the `REVENUE` ALL-CAPS
   header — one block per retail banner / chain for
   multi-banner parents, plus a consolidated Total block. Pulls series via
-  `search_kpis` against the shared inventory; format per
-  ../../../../_common/revelata-excel-styling-rules.md (one row per series, derived
-  cells as live formulas) EXCEPT for time scope and column ordering, which this
-  build overrides (see §1, "Time scope and column ordering"). Produces the store
+  `search_kpis` against the shared inventory; composes rows for `render_model` (one
+  row per series, derived cells as live formulas); time scope and column ordering
+  are set in §1 ("Time scope and column ordering"). Produces the store
   counts that any downstream revenue sub-build (`comparableStoresBuild/`,
   `unitsBuild/`, `sqftBuild/`, `other/`) can reference.
 ---
@@ -30,19 +29,20 @@ runs next — `comparableStoresBuild/`, `unitsBuild/`, `sqftBuild/`, or `other/`
 can reference these store counts.
 
 **Inputs expected from the router:** resolved `company_id`, official company
-name, the path to the scaffold workbook, the **shared KPI inventory** from the
-orchestrator, and the router's note that the **LOCATION GATE PASSED** — i.e. a
+name, the build directory (`model.json` and the stage outputs), the **shared KPI
+inventory** from the orchestrator, and the router's note that the **LOCATION GATE PASSED** — i.e. a
 total store / location count KPI is present in the inventory.
 
 **Data source:** deepKPI only — see `../../../../_common/data-source-rules.md`. On
 failure, follow `../../../../_common/connection-failure.md`.
 
-**Formatting:** follow `../../../../_common/revelata-excel-styling-rules.md` and
-`../../../../_common/revelata-excel-units-and-scale.md` (see §3.14) and build with the **xlsx** skill. All conventions there apply here — one row per
-distinct series, deepKPI-sourced values as pale-green hyperlinked input cells,
-and **every** total / derived cell as a live `=` formula (never a hardcoded
-number) — **except** for the **time scope** and **column ordering**, which this
-build overrides per §1 below.
+**Rows and rendering:** this build composes rows for `render_model`
+(`../../../render-tool.md`), and the server styles the sheet per
+`../../../../_common/revelata-excel-styling-rules.md`. Units and tags follow
+`../../../../_common/revelata-excel-units-and-scale.md` (see §3.14). The rows follow
+these rules: one row per distinct series, deepKPI-sourced values as pale-green
+hyperlinked input cells, and **every** total / derived cell as a live `=` formula (never
+a hardcoded number). The **time scope** and **column ordering** are set in §1 below.
 
 **Scope — what this build does NOT lay down.** This build writes **store unit
 counts only**. Retail inventories are dense with **square-footage** series
@@ -51,10 +51,7 @@ square foot) — those belong to `../sqftBuild/sqftBuild.md`, not here. Do not a
 square-footage rows to the roll-forward, even when the data is abundant. Square
 footage may be used as a *cross-check* (see §3.13), never as a line item in this block.
 
-## Section 1 — Time scope and column ordering (overrides the common styling rules)
-
-These rules **override** the corresponding conventions in
-`../../../../_common/revelata-excel-styling-rules.md` for this build:
+## Section 1 — Time scope and column ordering
 
 - **Time scope — historical window = last 4 fiscal years.** Limit the historical
   columns to the **four most recent fiscal years** for which deepKPI has data
@@ -74,9 +71,7 @@ These rules **override** the corresponding conventions in
   roll-forward is not possible because the opening and closing flows are not
   reported quarterly. Some retailers *do* file a quarterly period-end store count
   in the 10-Q — that is a **period-end level, not a flow**, and it does not make
-  the roll-forward quarterly. (If a later section of the workbook is genuinely
-  quarterly, the standard column-ordering rule applies there: put quarterly
-  columns first, then a blank separator, then annual columns.)
+  the roll-forward quarterly.
 - **Never silently substitute data.** If a deepKPI series for a specific cell is
   a clear data-quality artifact (order-of-magnitude scaling or tagging error), do
   not transcribe it. Prefer a clean alternate deepKPI series; if none exists,
@@ -123,7 +118,7 @@ Consequences you must design around:
   before touching anything else.
 - **Label columns by the company's own fiscal-year name** (the year the company
   calls it), and make the header date serial the company's real fiscal year-end
-  date, formatted `yyyy` per the styling rules.
+  date.
 - **The 53rd week does not change store counts.** A 53-week year affects sales,
   never the period-end fleet. Do not adjust a count for it; it is a revenue-walk
   concern that belongs to the downstream revenue sub-build.
@@ -146,23 +141,17 @@ Everything this build writes lives inside **one** named block. Before the first
 banner block, write a single header row in Col C reading **`Location Build`**,
 directly beneath the `REVENUE` ALL-CAPS header:
 
-- **`Location Build` is indented once** — `Alignment(indent=1)`, one level under the
-  `REVENUE` header — and styled **bold + underlined**
-  (`Font(bold=True, underline="single")`). It is **not** all caps and **not**
-  enlarged: it is a sub-section under `REVENUE`, not a top-level section header.
-- It is a **label-only** row — no data in any period column. No values, no fill, no
+- **`Location Build` is indented once** — indent level 1, one level under the
+  `REVENUE` header. It is **not** all caps: it is a sub-section under `REVENUE`,
+  not a top-level section header.
+- It is a **label-only** row — no data in any period column. No values, no
   sum bar, no hyperlink.
-- **Every row this build writes is nested beneath it**, one indent level deeper —
+- **Every row this build writes sits beneath it** —
   each banner header, both ownership rolls, every line item, and the consolidated
-  `Total — all banners` block. Nothing in this build sits at or above the header's
-  indent level.
-- Indentation is the cell's **real indent property** — `Alignment(indent=n)`, the
-  equivalent of Excel's **Home → Increase Indent** (`Alt, H, 6`) — per
-  `../../../../_common/revelata-excel-styling-rules.md`, and **never** leading spaces
-  in the label string. Leading spaces draw the header's underline under the padding
-  and produce a ragged rule running left of the text. When setting a cell's
-  `Alignment`, keep its existing `horizontal` / `vertical` settings and add
-  `indent=n`; do not replace the whole `Alignment` object.
+  `Total — all banners` block. Every other header in this build states a deeper
+  level than this one.
+- A label **never** begins with spaces. A header row states its level
+  in its `indent` field, and the renderer sets every other row's level from its kind.
 - One blank spacer row separates the header from the first banner block.
 
 ### 3.2 — What counts as a store (and what does not)
@@ -208,47 +197,49 @@ build:
 ### 3.3 — Per-banner block layout
 
 For **each banner**, lay out a Company-Operated roll and (only if the banner has
-a franchised / licensed fleet) a Franchised & Licensed roll — all of it nested one
-indent level beneath the `Location Build` header. The indent shown in the diagram
-below is the **real cell indent** (`Alignment(indent=n)`), never leading spaces:
+a franchised / licensed fleet) a Franchised & Licensed roll — all of it
+beneath the `Location Build` header. The diagram below gives each header's level;
+its leading whitespace is diagram only, never part of a label:
 
 ```
-Location Build                                                   [indent 1; bold + underlined section header — label only — no data]
+Location Build                                                   [indent 1; section header — label only — no data]
 
-  <Banner>                                                       [indent 2; banner header — bold + underlined]
-    Company-Operated                                             [indent 3; ownership header — bold + underlined]
-      BOP Balance                                   (locations)  [indent 4; FORMULA = prior FY EOP Balance; blank (dash) in the base year]
-      Store Openings                                (locations)  [indent 4; deepKPI / 10-K INPUT; positive]
-      Store Closures                                (locations)  [indent 4; deepKPI / 10-K INPUT; entered NEGATIVE]
-      Program Closures — <Program> — % of <base>    (% of <base>)  [indent 4; ONLY where the filing states the program as a share of a base — §4.2; the share, a red INPUT hyperlinked to the 10-K in the year the program enters; dash elsewhere; directly above the count row]
-      Program Closures — <Program>                  (locations)  [indent 4; ONLY where the filing discloses a closure program on this roll — §4.2; always a count; entered NEGATIVE; 10-K INPUT in history where the issuer states the year's program closures (an "of which" within Store Closures, outside the plug); forward a red driver hyperlinked to the 10-K for a program stated as a count, or FORMULA = −ROUND(<share> × <base row, year N>, 0) for one stated as a share; dash elsewhere]
-      Other (transfers, conversions, acquisitions)  (locations)  [indent 4; FORMULA plug = EOP − BOP − SUM(flows); blank (dash) in the base year]
-      EOP Balance                                   (locations)  [indent 4; deepKPI INPUT — reported period-end count; bold, SUM-BAR]
-    Franchised & Licensed                                        [indent 3; ownership header — bold + underlined; OMIT entirely if the banner has no franchised/licensed fleet]
-      BOP Balance                                   (locations)  [indent 4; FORMULA = prior FY Franchised & Licensed EOP Balance]
-      Franchise Openings — <Geography>              (locations)  [indent 4; deepKPI / 10-K INPUT; one row per geography the filing reports, in its captions — ONLY where it splits franchise openings — §3.6]
-      Franchise Openings — <Geography 2>            (locations)  [indent 4; deepKPI / 10-K INPUT; same condition]
-      Franchise Openings                            (locations)  [indent 4; deepKPI / 10-K INPUT where reported as one line; FORMULA = SUM(geography rows) where split — §3.6]
-      Store Closures                                (locations)  [indent 4; deepKPI / 10-K INPUT; entered NEGATIVE]
-      Program Closures — <Program> — % of <base>    (% of <base>)  [indent 4; ONLY where the filing states the program as a share of a base — §4.2; same shape as the company roll's row]
-      Program Closures — <Program>                  (locations)  [indent 4; ONLY where the filing discloses a closure program on this roll — §4.2; same shape as the company roll's row, its own values]
-      Other (transfers, conversions)                (locations)  [indent 4; FORMULA plug = EOP Balance − BOP − SUM(flows); blank (dash) in the base year]
-      Franchised EOP — <Geography>                  (locations)  [indent 4; deepKPI INPUT; one row per reported geography — §3.6]
-      Franchised EOP — <Geography 2>                (locations)  [indent 4; deepKPI INPUT]
-      Franchised & Licensed EOP Balance             (locations)  [indent 4; FORMULA = SUM(geography EOP rows), or the reported total; bold, SUM-BAR]
+  <Banner>                                                       [indent 2; banner header]
+    Company-Operated                                             [indent 3; ownership header]
+      BOP Balance                                   (locations)  [FORMULA = prior FY EOP Balance; blank (dash) in the base year]
+      Store Openings                                (locations)  [deepKPI / 10-K INPUT; positive]
+      Store Closures                                (locations)  [deepKPI / 10-K INPUT; entered NEGATIVE]
+      Program Closures — <Program> — % of <base>    (% of <base>)  [ONLY where the filing states the program as a share of a base — §4.2; the share, a red DRIVER hyperlinked to the 10-K in the year the program enters; dash elsewhere; directly above the count row]
+      Program Closures — <Program>                  (locations)  [ONLY where the filing discloses a closure program on this roll — §4.2; always a count; entered NEGATIVE; 10-K INPUT in history where the issuer states the year's program closures (an "of which" within Store Closures, outside the plug); forward a red driver hyperlinked to the 10-K for a program stated as a count, or FORMULA = −ROUND(<share> × <base row, year N>, 0) for one stated as a share; dash elsewhere]
+      Other (transfers, conversions, acquisitions)  (locations)  [FORMULA plug = EOP − BOP − SUM(flows); blank (dash) in the base year]
+      EOP Balance                                   (locations)  [deepKPI INPUT — reported period-end count; bold, SUM-BAR]
+    Franchised & Licensed                                        [indent 3; ownership header; OMIT entirely if the banner has no franchised/licensed fleet]
+      BOP Balance                                   (locations)  [FORMULA = prior FY Franchised & Licensed EOP Balance]
+      Franchise Openings — <Geography>              (locations)  [deepKPI / 10-K INPUT; one row per geography the filing reports, in its captions — ONLY where it splits franchise openings — §3.6]
+      Franchise Openings — <Geography 2>            (locations)  [deepKPI / 10-K INPUT; same condition]
+      Franchise Openings                            (locations)  [deepKPI / 10-K INPUT where reported as one line; FORMULA = SUM(geography rows) where split — §3.6]
+      Store Closures                                (locations)  [deepKPI / 10-K INPUT; entered NEGATIVE]
+      Program Closures — <Program> — % of <base>    (% of <base>)  [ONLY where the filing states the program as a share of a base — §4.2; same shape as the company roll's row]
+      Program Closures — <Program>                  (locations)  [ONLY where the filing discloses a closure program on this roll — §4.2; same shape as the company roll's row, its own values]
+      Other (transfers, conversions)                (locations)  [FORMULA plug = EOP Balance − BOP − SUM(flows); blank (dash) in the base year]
+      Franchised EOP — <Geography>                  (locations)  [deepKPI INPUT; one row per reported geography — §3.6]
+      Franchised EOP — <Geography 2>                (locations)  [deepKPI INPUT]
+      Franchised & Licensed EOP Balance             (locations)  [FORMULA = SUM(geography EOP rows), or the reported total; bold, SUM-BAR]
 ```
 
 The row order makes the identity **`BOP + Openings + Closures + Other = EOP`**
 read top-to-bottom within each ownership roll. **Closures are entered as negative
 numbers** so the whole flow region is a single contiguous `SUM(...)` range; put a
-cell comment on the Closures row stating that convention. The `Other` line is the
+cell comment on the Closures row stating that convention. A closures count
+deepKPI gives as a positive number stays an ordinary deepKPI input, entered
+negative; the sign never makes the cell a 10-K override. The `Other` line is the
 closing plug; `EOP Balance` is the reported period-end count (an input, or a sum
 of the reported geography splits).
 
 **When the retailer reports only a NET flow** (see §3.9), the two flow rows collapse into one:
 
 ```
-      Net Stores Opened / (Closed)                  (locations)  [indent 4; deepKPI / 10-K INPUT; signed]
+      Net Stores Opened / (Closed)                  (locations)  [deepKPI / 10-K INPUT; signed]
 ```
 
 Keep the row in the same position the gross flow rows occupied, keep `Other` as
@@ -260,14 +251,14 @@ a gross split from a net number.
 Then a consolidated total:
 
 ```
-  Total — all banners                                            [indent 2; bold + underlined sub-header]
-    Company-Operated BOP Balance                    (locations)  [indent 3; FORMULA = prior FY Company-Operated EOP Balance; dash in the base year; ONLY when flows are disclosed for the consolidated fleet alone — see below]
-    Store Openings                                  (locations)  [indent 3; deepKPI / 10-K INPUT; history only; same condition]
-    Store Closures                                  (locations)  [indent 3; deepKPI / 10-K INPUT; entered NEGATIVE; history only; same condition]
-    Other (transfers, conversions, acquisitions)    (locations)  [indent 3; FORMULA plug = EOP − BOP − SUM(flows); dash in the base year; history only; same condition]
-    Company-Operated EOP Balance                    (locations)  [indent 3; FORMULA = sum of each banner's Company-Operated EOP]
-    Franchised & Licensed EOP Balance               (locations)  [indent 3; FORMULA = sum of each banner's Franchised & Licensed EOP; ONLY where the issuer reports a franchised or licensed fleet]
-    Total System EOP Balance                        (locations)  [indent 3; FORMULA = Company-Operated + Franchised & Licensed, or = Company-Operated EOP Balance where no franchised row is laid; bold, SUM-BAR]
+  Total — all banners                                            [indent 2; sub-header]
+    Company-Operated BOP Balance                    (locations)  [FORMULA = prior FY Company-Operated EOP Balance; dash in the base year; ONLY when flows are disclosed for the consolidated fleet alone — see below]
+    Store Openings                                  (locations)  [deepKPI / 10-K INPUT; history only; same condition]
+    Store Closures                                  (locations)  [deepKPI / 10-K INPUT; entered NEGATIVE; history only; same condition]
+    Other (transfers, conversions, acquisitions)    (locations)  [FORMULA plug = EOP − BOP − SUM(flows); dash in the base year; history only; same condition]
+    Company-Operated EOP Balance                    (locations)  [FORMULA = sum of each banner's Company-Operated EOP]
+    Franchised & Licensed EOP Balance               (locations)  [FORMULA = sum of each banner's Franchised & Licensed EOP; ONLY where the issuer reports a franchised or licensed fleet]
+    Total System EOP Balance                        (locations)  [FORMULA = Company-Operated + Franchised & Licensed, or = Company-Operated EOP Balance where no franchised row is laid; bold, SUM-BAR]
 ```
 
 **When flows are disclosed only for the consolidated fleet** — every banner roll is
@@ -299,7 +290,7 @@ the NWC build and the revenue sub-builds reference.
 | `Store Openings` / `Store Closures` | DATA_DEPENDENT | `(locations)` | Tier 1 gross flows, where the issuer discloses them |
 | `Net Stores Opened / (Closed)` | DATA_DEPENDENT | `(locations)` | Tier 2 net flow, where only the net is disclosed |
 | `Net Change` | DATA_DEPENDENT | `(locations)` | Tier 3: `= EOP − BOP` in history; the roll's driver forward (§4.1) |
-| `Program Closures — <Program> — % of <base>` | DATA_DEPENDENT | `(% of <base>)` — `<base>` the issuer's words for its base (`the fleet`, `U.S. stores`) | where the filing states the program's size as a share of a base (§4.2): the share, a red input hyperlinked to the 10-K, in the year the program enters only; dash elsewhere. Directly above the count row. Its comment quotes the statement, names the row the share is applied to and, where the issuer's base spans both rolls, says the split is pro rata |
+| `Program Closures — <Program> — % of <base>` | DATA_DEPENDENT | `(% of <base>)` — `<base>` the issuer's words for its base (`the fleet`, `U.S. stores`) | where the filing states the program's size as a share of a base (§4.2): the share, a red driver hyperlinked to the 10-K, in the year the program enters only; dash elsewhere. Directly above the count row. Its comment quotes the statement, names the row the share is applied to and, where the issuer's base spans both rolls, says the split is pro rata |
 | `Program Closures — <Program>` | DATA_DEPENDENT | `(locations)` | where the filing discloses a closure program on this roll (§4.2), named as the issuer names it, directly beneath the roll's closures row (`Store Closures`, `Net Stores Opened / (Closed)` or `Net Change`): the program's closures by year, negative, always a count. 10-K input in the historical years the issuer states a figure for (an "of which" within the closures row, outside the plug). Forward, for a program stated as a count: a red driver hyperlinked to the 10-K in each projection year the program covers; for one stated as a share: `= −ROUND(<share row, this col> × <base row, year N>, 0)` in the year the program enters, the base row per §4.2's test; dash elsewhere. One row per roll the program covers |
 | `Other (transfers, conversions, acquisitions)` | DATA_DEPENDENT | `(locations)` | plug `= EOP − BOP − SUM(flows)` in history |
 | `EOP Balance` | | `(locations)` | deepKPI input, reported period-end count |
@@ -361,8 +352,8 @@ retailer). Build the rows so this holds as live formulas:
   Because `Other` absorbs the residual, every roll now **foots
   exactly**.
 - Every non-input cell (BOP, Other, EOP subtotals, Total block) is a live `=`
-  formula — never a hardcoded number. After building, **recalculate** (LibreOffice /
-  the xlsx skill's `recalc.py`) and confirm **zero formula errors**, then confirm
+  formula — never a hardcoded number. After building, call `render_model` and
+  confirm `cell_errors` is empty (**zero formula errors**), then confirm
   the **Total System EOP** ties to the filing.
 
 ### 3.5 — Choosing the banner partition — the retail hierarchy trap
@@ -414,7 +405,7 @@ Rules for building the partition:
    of Period`, `Winners Number of Stores at Year-End`, `Total number of Winners
    stores in Canada` are all one series). Pick the **cleanest and longest-covered**
    string as the canonical input, put it in the hidden Col A audit trail, and use
-   the others only to cross-check. Per the styling rules this is **one row**, not
+   the others only to cross-check. This is **one row**, not
    four.
 
 ### 3.6 — Geography and ownership splits — only when reported
@@ -498,13 +489,14 @@ issuer:
    covering all four historical fiscal years. For each cell, sanity-check the value
    against the series trend, against the sibling banners, and against the 10-K
    store-count table. **Reject obvious artifacts** per §3.8, and
-   instead take that cell from the 10-K (mark it; see styling).
+   instead take that cell from the 10-K (a 10-K override cell; §3.14).
 6. **Build the rolls and the Total block, then reconcile.** Confirm, for every
    year, that the banner EOPs sum to `Company-Operated EOP + Franchised & Licensed
    EOP = Total System EOP` (`Company-Operated EOP = Total System EOP` for an
    all-owned fleet) and that the Total System EOP matches the filing's
    reported total store count. Confirm each ownership roll foots via the `Other`
-   plug. Recalculate and confirm zero formula errors before delivering.
+   plug. Call `render_model` and confirm `cell_errors` is empty (zero formula errors)
+   before delivering.
 
 ### 3.8 — Data-quality artifacts in retail store-count series (read before transcribing)
 
@@ -548,7 +540,7 @@ How to handle them:
   `../../../../_common/revelata-excel-units-and-scale.md`, not rescaling, and applies
   here as everywhere. This rule is for a value that does **not** match its declared
   unit. Do not divide such a value by 10⁶ and present it
-  as a deepKPI input. Take the value from the 10-K, style it as a **10-K override**
+  as a deepKPI input. Take the value from the 10-K, lay it as a **10-K override**
   cell (see §3.14), and add the Notes line of §3.14 (*"Revenue: <row> FY<n> is
   taken from the 10-K store-activity table; the database series was scaled."*).
   The rescaled number may well be
@@ -625,7 +617,7 @@ Rely on these properties:
   10-K store activity table discloses a gross split this build did not lay (`no Store
   Openings for <banner>`), re-read that table yourself. Where it gives per-banner gross
   openings and closures, lay `Store Openings` and `Store Closures` for the banner as
-  **10-K override** inputs (§3.8 styling), drop the banner's `Net Stores Opened /
+  **10-K override** inputs (§3.8), drop the banner's `Net Stores Opened /
   (Closed)` row, re-foot the roll, and re-issue the hand-back report with the tier as
   gross for that banner. Where the table gives the split **only at the consolidated
   level**, lay it in the Total block if it is not already there (§3.3) and return
@@ -682,8 +674,8 @@ Stores`) for the same year. Then confirm the roll-forward foots and that the
 resulting `Other` is explainable by conversions, acquisitions, or franchise
 transfers — not by a transcription error.
 
-**Provenance & styling for 10-K-sourced flows.** When a flow value comes from the
-10-K store-activity table rather than a deepKPI series, style the cell as a
+**Provenance for 10-K-sourced flows.** When a flow value comes from the
+10-K store-activity table rather than a deepKPI series, lay the cell as a
 **10-K-sourced input** (gold fill, dark-blue hyperlinked value linked to **that
 fiscal year's** 10-K filing URL) and attach a cell comment like *"Source: FY20XX
 10-K, Item 2 Properties / MD&A store-activity table."* Add one Notes line:
@@ -818,52 +810,22 @@ Use these to catch errors; do **not** add them as rows (square footage is
 - **Sibling-banner plausibility.** A banner whose count moves 10× in one year is
   an artifact, not growth.
 
-### 3.14 — Indentation & styling
+### 3.14 — Header levels, row kinds and cell kinds
 
-- **Indent map — real cell indents, never leading spaces.** Every level below is
-  applied with the cell's actual indent property (`Alignment(indent=n)`, Excel's
-  **Home → Increase Indent** / `Alt, H, 6`) per
-  `../../../../_common/revelata-excel-styling-rules.md`; **never** pad the label
-  string with spaces, and preserve each cell's existing `horizontal` / `vertical`
-  alignment when setting `indent=n`.
-  - `Location Build` section header: **indent 1**, **bold + underlined**, label only (no data).
-  - Banner header: **indent 2**, **bold + underlined**.
-  - `Company-Operated` / `Franchised & Licensed`: **indent 3**, **bold + underlined**.
-  - Line items (BOP, openings, closures, `Other`, EOP rows): **indent 4**.
-  - `Total — all banners`: **indent 2**, **bold + underlined** (a sub-header); its
-    lines (the consolidated flow rows where laid, and the three EOP lines):
-    **indent 3**.
+- **Header levels — never leading spaces.** **Never** pad the label
+  string with spaces. The header rows state their level in the `indent` field; the
+  renderer sets every other row's level from its kind.
+  - `Location Build` section header: **indent 1**, label only (no data).
+  - Banner header: **indent 2**.
+  - `Company-Operated` / `Franchised & Licensed` ownership headers: **indent 3**.
+  - `Total — all banners`: **indent 2** (a sub-header).
 
   The line that closes each ownership roll (`EOP Balance`, `Franchised & Licensed EOP
-  Balance`) and `Total System EOP Balance` are totals: **bold with the SUM-BAR** — a
-  single thin top border across the data columns only. No bottom border on the row
-  above, never a double line.
-- **Sum bars run across the data columns only — never the row-header column.** Every sum
-  bar in this build — the single thin top border on the line that closes each ownership
-  roll and on `Total System EOP Balance` — is applied **only to the value cells** — the
-  annual and quarterly data columns, **Col E onward**. **Never** border **Col C** (the
-  row-header / label column), and never Col A, Col B, or Col D. The bar starts at the
-  first data column and stops at the last one, so it sits under the numbers it totals
-  and does not run beneath the label text. If a spacer column separates the annual block
-  from the quarterly block, leave that spacer **unbordered** too — the bar breaks across
-  the gap rather than running through it.
-
-  ```python
-  # right — the rule spans value cells only
-  for col in range(first_data_col, last_data_col + 1):
-      if col == spacer_col:
-          continue
-      ws.cell(row=total_row, column=col).border = Border(top=Side(style="thin"))
-
-  # wrong — starting at the label column draws the bar under the row header
-  for col in range(3, last_data_col + 1):
-      ...
-  ```
-
-  Same loop for every `… EOP Balance` line that closes an ownership roll.
+  Balance`) and `Total System EOP Balance` are totals: **bold with the SUM-BAR**, which
+  a total row states with its `sumbar` field (`../../../render-tool.md`).
 - **deepKPI input** cells: pale-green fill, dark-blue hyperlinked value. **10-K
   override** cells (used when the deepKPI series is scaled, cross-tagged, or
-  missing): distinct fill (e.g. light gold) + a cell comment citing the 10-K
+  missing): gold fill, with a cell comment citing the 10-K
   store-activity table, and one matching Notes line: *"Revenue: <row> FY<n> is
   taken from the 10-K store-activity table; the database series was <scaled /
   mis-tagged / missing>."* **Formula cells** (BOP,
@@ -873,7 +835,7 @@ Use these to catch errors; do **not** add them as rows (square footage is
   acquisitions/divestitures, franchise-status transfers).
 - The `Store Closures` row carries a cell comment stating the **negative-entry
   convention**, so nobody later "fixes" the sign.
-- Col C display labels follow the single sheet-wide pattern in the styling rules —
+- Col C display labels follow one sheet-wide pattern —
   dash-separated qualifiers (`Franchise Openings — <Geography>`), spelled-out words,
   no parenthetical modifiers, no opaque banner codes.
 - **Number format and units.** Storage, the number-format strings, and the tag grammar
@@ -893,20 +855,21 @@ Use these to catch errors; do **not** add them as rows (square footage is
   - **A dash in some columns does not remove the tag.** Base-year `BOP Balance` and
     `Other`, and the geography-split EOP rows in the projection columns, are dashes in
     those cells only; the row holds values elsewhere and keeps its `(locations)` tag.
-    The `Location Build` row is dashes in every column because it is a header, not a
-    data row — it carries no tag.
+    The `Location Build` row is a header, not a data row: it carries no cells (its
+    period cells are empty, never dashes) and no tag.
 - **Reading the layout blocks.** Each row's annotation has two columns, left to right:
   the **Col D units tag in parentheses**, written as it goes in the cell, and the note
-  in **square brackets**, which opens with the row's real cell indent (`indent n;`) and
-  then gives `[… deepKPI INPUT …]` / `[… deepKPI / 10-K INPUT …]` for a pulled value,
-  `[… FORMULA …]` for a computed row, plus styling (`bold`, `SUM-BAR`), sign conventions
+  in **square brackets**, which for a header opens with its level (`indent n;`) and
+  for a data row gives `[deepKPI INPUT …]` / `[deepKPI / 10-K INPUT …]` for a pulled value,
+  `[FORMULA …]` for a computed row, plus any row-kind marker (`bold`, `SUM-BAR`), sign conventions
   and where the cell is blank. The `Location Build`, banner, ownership and Total header
   lines carry no tag.
 
 ### 3.15 — Pre-delivery checklist (historical roll-forward)
 
 Run this before touching a projection column. Every item is a rule stated above;
-verify with **live formulas in the workbook** (not by eye).
+verify from the latest `render_model` response (`values`, `findings`) and the stage
+output (not by eye).
 
 - [ ] Columns are the fiscal years by **ordinal** per §2 — no cell was placed by joining
       on a raw deepKPI date stamp — the calendar is stated in one Notes line
@@ -914,9 +877,8 @@ verify with **live formulas in the workbook** (not by eye).
       the year ended <month year>."*) and the ordinal mapping itself is recorded
       in `BUILD_LOG.md`.
 - [ ] A single `Location Build` header row sits directly beneath `REVENUE` at **indent
-      1**, bold + underlined, label-only (no data); every row this
-      build wrote is nested one level deeper, with the cell's **real indent property**
-      and no leading spaces in any label (§3.1).
+      1**, label-only (no data); every other header this
+      build wrote states a deeper level, and no label begins with a space (§3.1).
 - [ ] The banner blocks **partition** the fleet at one level of the hierarchy (§3.5):
       no consolidated, segment, banner and region series for the same stores appear
       together, and no store is counted in two blocks.
@@ -947,7 +909,7 @@ verify with **live formulas in the workbook** (not by eye).
       for a banner with no such fleet.
 - [ ] Every cell passed the magnitude check of §3.8 — no ×1,000 scaling, no
       cross-tagged series — and any cell taken from the 10-K store-activity table
-      carries the override fill, a cell comment citing the table, and the matching
+      is a 10-K override cell with a cell comment citing the table and the matching
       Notes line of §3.14.
 - [ ] `Company-Operated EOP Balance + Franchised & Licensed EOP Balance = Total System
       EOP Balance` in every column (no franchised row for an all-owned fleet), and `Total System EOP Balance` **ties to the
@@ -955,17 +917,15 @@ verify with **live formulas in the workbook** (not by eye).
 - [ ] Every data row — BOP, openings, closures or net flow, `Other`, every EOP row, the
       three Total rows — carries `(locations)` in Col D; the `Location Build`, banner,
       ownership and Total header rows carry no tag (§3.14).
-- [ ] Styling per §3.14: `EOP Balance`, `Franchised & Licensed EOP Balance` and `Total
-      System EOP Balance` bold with the SUM-BAR across the data columns only — no bottom
-      border on the row above, never a double line, never a border on Col A–D or a
-      spacer column; deepKPI inputs pale-green and hyperlinked; formula cells black with
+- [ ] Row and cell kinds per §3.14: `EOP Balance`, `Franchised & Licensed EOP Balance` and `Total
+      System EOP Balance` bold with the SUM-BAR; deepKPI inputs pale-green and
+      hyperlinked; formula cells black with
       no fill; the `Other` plug and the `Store Closures` row carry their comments.
-- [ ] After recalculation (LibreOffice / the xlsx skill's `recalc.py`), **zero formula
-      errors**.
+- [ ] `render_model` returns empty `cell_errors` (**zero formula errors**).
 
 ## Section 4 — Projections (forecast years)
 
-After the **historical** roll-forward above is laid down, recalculated, and
+After the **historical** roll-forward above is laid down, rendered, and
 reconciled to the filing's Total System EOP, **extend every roll-forward into the
 projection window** before handing back to the router. The projection window is
 the **five fiscal years after the last historical year** (`N+1 … N+5`) per the
@@ -1019,7 +979,7 @@ each Franchised & Licensed roll, across every banner):
 derived `Net Change` (`= EOP − BOP`) formula must **invert that row's behavior**
 in the projection columns: `Net Change` becomes the **driver** and `EOP` becomes
 `= BOP + Net Change` — `= BOP + SUM(Net Change, Program Closures)` where the roll
-lays a program row (§4.2). Style the projected `Net Change` cells as drivers even
+lays a program row (§4.2). Lay the projected `Net Change` cells as drivers even
 though their historical counterparts are formulas, and add one Notes line:
 *"Revenue: net openings for <banner> is the forecast assumption; in history it is
 the difference of reported counts."*
@@ -1044,9 +1004,9 @@ absent both, the driver takes the latest historical year's count. Where the late
 10-K discloses a plan:
 
 - use it for the **`N+1`** openings (and closures, where given) driver;
-- keep it styled as a **driver**, not an input — it is guidance, not a reported
-  actual, so it gets the red font and dashed border, **not** the pale-green input
-  fill or a provenance hyperlink;
+- keep it a **driver** cell, not an input — it is guidance, not a reported
+  actual, so it is the red dashed driver, **not** a pale-green input with a
+  provenance hyperlink;
 - attach a cell comment citing the filing (*"FY20XX 10-K store-growth plan:
   approximately X openings"*), and add one Notes line: *"Revenue: FY<n+1> openings
   and closures follow the company's stated plan of about <x> openings and <y>
@@ -1072,7 +1032,7 @@ program's end year where one is given; a total with no end year
 enters in `N+1` only. **A program stated as a share of a base** (*"close
 approximately 5% of the fleet"*) is a cumulative total whose count the issuer
 gives as a fraction, not an annual rate. Its share is laid in its own row directly
-above the count row, `Program Closures — <Program> — % of <base>`, a red input
+above the count row, `Program Closures — <Program> — % of <base>`, a red driver
 hyperlinked to the 10-K in the year the program enters (the midpoint of a range)
 and a dash elsewhere; the count row's cell in that year is `= −ROUND(<share, this
 col> × <base row, year N>, 0)`, and the total is then handled as any cumulative
@@ -1080,20 +1040,35 @@ total above. The base row is fixed by this test, never chosen: the roll's `BOP
 Balance` at `N+1` (the year-`N` count) for a share of the fleet; the roll's
 geography EOP row at year `N` for a share of a geography; and where the issuer's
 base spans both ownership rolls, each roll's own matching row, the same share on
-each, the comment stating the split is pro rata. The closures driver (or the Tier-3 `Net Change` driver) is
-then the roll's **run-rate without the program**: where the program row carries a
-value in year `N`, the `N+1` cell is the formula `= <closures row, N> − <Program
-Closures, N>` (for `Net Change`, `= <Net Change, N> − <Program Closures, N>`);
-where the program had not begun by `N`, the seed above applies unchanged; where
-it had and the filing states no figure for `N`, year `N` is a program year and
-the seed references the latest year before the program, the comment naming it.
-Later years reference `N+1` as always; the program ends on the sheet when its row
-turns to dashes, and the roll reverts to the run-rate through the `SUM` in `EOP`
-(§4.1). The driver cell's comment carries the arithmetic (*"FY20XX 10-K: about
-150 planned, 64 completed, 86 remaining over two years"*); the share row's comment
-quotes the statement and names the row the share is applied to; one Notes line: *"Revenue: FY<n+1> closings add the company's stated
-program of about <x> closings (<y> completed by FY<n>) to the roll's run-rate. A
-default the analyst may override."*
+each, the comment stating the split is pro rata. A program has begun by `N` when the
+filing reports a closure completed under it, or states that it has started, in or before
+year `N`; a program announced in year `N` with nothing completed under it has not begun.
+The closures driver (or the Tier-3 `Net Change` driver) is then the roll's **run-rate
+without the program**: where the program row carries a value in year `N`, the `N+1` cell
+is the formula `= <closures row, N> − <Program Closures, N>` (for `Net Change`, `= <Net
+Change, N> − <Program Closures, N>`); where the program had not begun by `N`, the seed
+above applies unchanged; where it had begun and the filing states no figure for `N`,
+year `N` is a program year and the seed references the latest year before the program,
+the comment naming it. Where the program had begun by `N` and the filing states no
+figure for `N`, the remainder is also taken net of year `N`: subtract what the roll
+closed in year `N` beyond its run-rate, that is, its decline in year `N` (its closures
+at `N`, or, on a roll that carries period-end counts only, the fall in its count from
+`N−1` to `N`) less the same figure for the latest year before the program, and nothing
+where that is not positive. The driver's comment and the Notes line state that the
+year-`N` figure is an estimate from the roll's own counts, not a program count the
+issuer gave. Later years reference `N+1` as always; the program ends on the sheet when
+its row turns to dashes, and the roll reverts to the run-rate through the `SUM` in `EOP`
+(§4.1). The driver cell's comment carries the arithmetic: the planned total, the
+completed count the filing states, any year-`N` estimate netted and that it is an
+estimate from the roll's own counts, and the remainder with the years it is spread over
+(*"FY<n> 10-K: about <planned> planned, <completed> completed by FY<year>, <netted> more
+estimated from the FY<n> store counts, <remaining> remaining over <years>"*); the share
+row's comment quotes the statement and names the row the share is applied to; one Notes
+line: *"Revenue: FY<n+1> closings add the company's stated program of about <planned>
+closings (<completed> completed by FY<year>) to the roll's run-rate. A default the
+analyst may override."* Where a year-`N` estimate was netted the line also says so: *"A
+further <netted> are estimated to have closed in FY<n>, from the store counts; the
+company gave no figure for that year."*
 
 `N+2 … N+5` have no disclosed plan behind them beyond a program's stated years and
 are the modeler's assumptions.
@@ -1135,29 +1110,29 @@ drivers are **never shared** across rolls:
   Athleta North America, and the parent-level Franchised & Licensed roll — each
   with its own flow + Other drivers, set independently.
 
-### 4.5 — Driver (assumption) cell styling
+### 4.5 — Driver (assumption) cells
 
-Mark **every** projection driver cell so it reads as a forward assumption —
-visually distinct from both the formula cells and the historical deepKPI input
-cells:
+Every projection driver cell is a `driver` cell (`../../../render-tool.md`), which the
+renderer shows as a forward assumption — visually distinct from both the
+formula cells and the historical deepKPI input cells:
 
-- **Font color red** — the "estimated / external values"
-  convention in `../../../../_common/revelata-excel-styling-rules.md`.
-- **Dashed box border on all four sides** of the cell (e.g. openpyxl
-  `Side(border_style="dashed")` applied to `left`, `right`, `top`, `bottom`).
+- **Red, in a dashed box** — the convention for estimated / external values.
 - **No pale-green fill and no hyperlink** — projection drivers are assumptions, not
-  deepKPI-sourced actuals, so they do **not** receive the pale-green input fill or
-  the provenance hyperlink reserved for historical input cells. This holds even for
-  an `N+1` driver seeded from the filing's disclosed store plan.
+  deepKPI-sourced actuals, so they are never input cells and carry no provenance
+  hyperlink. This holds even for
+  an `N+1` driver seeded from the filing's disclosed annual store plan, whose comment
+  cites the filing. The one exception: a driver carries a link where its own rule
+  gives it one (§4.2) — a seed taken from the guidance table, linked to the exhibit,
+  and a `Program Closures` driver (the count, or its share row), linked to the
+  filing that states the program.
 - **Formula** cells in the projection columns (BOP, EOP Balance, the Total block)
-  keep the standard formula styling — **black** font, no fill, no dashed border —
-  identical to their historical-column formula styling.
+  are ordinary **black** formula cells, the same kind as in the historical columns.
 
 ### 4.6 — Checks (projection)
 
 - By construction each projected roll **foots**
-  (`EOP = BOP + SUM(flows) + Other`); recalculate (LibreOffice / the xlsx skill's
-  `recalc.py`) and confirm **zero formula errors**.
+  (`EOP = BOP + SUM(flows) + Other`); call `render_model` and confirm `cell_errors`
+  is empty (**zero formula errors**).
 - Confirm **`N+1` BOP equals `N` EOP** for every line — the projection joins the
   actuals with no gap or discontinuity.
 - Confirm the consolidated Total block's projected **Total System EOP Balance**
@@ -1196,19 +1171,14 @@ sourced from **SEC Filing Markdowns**:
   series alongside its own chains would over-foot — so check that your blocks
   partition the fleet, not merely that they reach the right sum.
 - **Confirm the `Location Build` header and its nesting.** A single `Location Build`
-  row exists directly beneath the `REVENUE` header at **indent 1**, bold +
-  underlined, with no data in the period columns — and every row this build wrote
-  sits **beneath it at a deeper indent** (banner 2, ownership roll 3, line items 4,
-  `Total — all banners` 2 / 3). Confirm each indent is the cell's **real indent
-  property** and that **no** label string carries leading spaces.
-- **Confirm no sum bar bleeds into the label column.** Walk every row that carries a
-  sum bar and check that **Col C has no border**
-  (and neither do Col A / B / D, or any spacer column) — the rule must exist only on
-  the data cells it totals.
+  row exists directly beneath the `REVENUE` header at **indent 1**,
+  with no data in the period columns — and every other header this build wrote
+  sits **beneath it at a deeper level** (banner 2, ownership roll 3,
+  `Total — all banners` 2). Confirm that **no** label string carries leading spaces.
 
 ## Section 6 — Hand back to the router
 
-Once the store roll-forward is laid down, recalculated, and reconciled to the
+Once the store roll-forward is laid down, rendered, and reconciled to the
 filing's Total System EOP, hand control back to the retail router
 (`../retail.md`). Report to it:
 

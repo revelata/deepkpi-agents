@@ -4,7 +4,7 @@ description: >
   Builds the DEPRECIATION SCHEDULE section of an operating-model workbook for a US
   public company. Invoked by the `operating-model` orchestrator AFTER the REVENUE
   section is built and BEFORE COSTS (the build order; on the sheet it sits fourth);
-  receives the resolved `company_id`, official company name, workbook path (with
+  receives the resolved `company_id`, official company name, the build directory (with
   REVENUE already laid down), and the shared KPI inventory. Like `consolidated-financials`,
   this skill performs the build itself — it does NOT route to a sub-skill, and it
   does NO industry routing (the depreciation schedule is identical for every
@@ -23,15 +23,15 @@ description: >
   `Depreciation & Amortization` row is the model's single D&A source — the contract
   row CONSOLIDATED FINANCIALS and the cost build's total-D&A line reference; this
   skill writes into no other section. Pulls specific series via `search_kpis`
-  against the shared inventory (never re-runs `list_kpis`). Format per
-  ../../_common/revelata-excel-styling-rules.md.
+  against the shared inventory (never re-runs `list_kpis`). Composes rows for
+  `render_model`.
 ---
 
 # depreciation-schedule (PP&E roll-forward builder)
 
 This sub-skill is part of the `operating-model` system and owns the **DEPRECIATION
 SCHEDULE** section. **It is a builder, not a router** — like
-`consolidated-financials`, it writes the workbook itself. **There is no industry
+`consolidated-financials`, it lays its rows itself. **There is no industry
 routing here.** The depreciation schedule is **standard for every industry**
 (restaurant, retail, software, industrial — all the same), so this file performs
 the same build regardless of how the company was classified upstream. Do **not**
@@ -74,8 +74,8 @@ If the orchestrator routed here before REVENUE completed, **stop** and return
 control — do not build the depreciation schedule out of order.
 
 **Inputs expected from the orchestrator:** resolved `company_id`, official company
-name, the path to the workbook (with REVENUE already built), and the **shared KPI
-inventory**.
+name, the build directory (`model.json` and the stage outputs, with REVENUE already
+built), and the **shared KPI inventory**.
 
 **Data source:** deepKPI only — see `../../_common/data-source-rules.md`. On failure,
 follow `../../_common/connection-failure.md`. Do **not** re-run `list_kpis`; pull the
@@ -83,12 +83,13 @@ specific PP&E, capex, and D&A series with `search_kpis` against the shared
 inventory. The **only** filing read permitted is the optional 10-K fallback in §1.3
 (used solely when deepKPI lacks the granular PP&E component breakdown).
 
-**Formatting:** follow `../../_common/revelata-excel-styling-rules.md` and build with
-the **xlsx** skill. All conventions there apply — one row per distinct series,
-deepKPI-sourced values as pale-green hyperlinked input cells, and
+**Rows and rendering:** this build composes rows for `render_model`
+(`../render-tool.md`), and the server styles the sheet per
+`../../_common/revelata-excel-styling-rules.md`. The rows follow these rules: one row
+per distinct series, deepKPI-sourced values as pale-green hyperlinked input cells, and
 **every** total / ratio / roll-forward / plug cell as a live `=` formula (never a
-hardcoded number) — **except** the time scope and column layout, which this build
-**matches to the upstream sections** (next section).
+hardcoded number). The time scope and column layout **match the upstream sections**
+(next section).
 
 **Number format and units:** storage, the number-format strings, and the tag grammar
 come from `../../_common/revelata-excel-units-and-scale.md`, and every row's family
@@ -105,38 +106,28 @@ makes no scale decision of its own; three classifications need stating:
 - **`Implied Useful Life` → `(years)`, not a percent.** It divides a balance-sheet
   **stock** (`Plant, Property, and Equipment Net`) by an **annual flow** (`Depreciation
   & Amortization`), and a stock over a per-period flow is a span of time in that
-  period's unit — years, in this annual model. Display it as a plain number with one
-  decimal (`5.5`), never as a percentage and never as currency.
+  period's unit — years, in this annual model, never a percentage and never currency.
 - Both `as % of revenue` rows (§3 and §5) are tagged `(% of total revenue)` — identical
-  labels in two blocks, told apart by their block; both are italic label + italic data.
+  labels in two blocks, told apart by their block; both are italic rows.
 - The two tie-out memos (`Memo: Net PP&E − reported (must = 0)` in §2 and `Memo: BOP +
   Capex − D&A + Other − EOP (must = 0)` in §4) are differences of money rows and take
   the money family's tag.
 
-## Time scope and columns (match the upstream build — overrides the common styling rules)
-
-This rule **overrides** the corresponding conventions in
-`../../_common/revelata-excel-styling-rules.md`:
+## Time scope and columns (match the upstream build)
 
 - **Use the exact period columns the REVENUE section already used.** Every line here must sit in the **same columns** as the
   rows it references, so each reference lines up. In practice the restaurant builds
   use the **four most recent fiscal years**, annual columns only; mirror exactly
   whatever timeline is already on the sheet. Do **not** introduce a different
-  timeline and do **not** add periods the upstream builds did not lay down. If the
-  upstream sections carried a quarterly block, mirror it (annual block, blank
-  separator, quarterly block). (The full intended horizon is the canonical **Model
-  timeline** in the orchestrator `../SKILL.md` — the four historical fiscal years
-  plus the five projection years, `N+1 … N+5`, after the last historical year; this
-  section mirrors whatever portion of that timeline the upstream builds have laid
-  down.)
-- **Flow vs. stock (only matters if a quarterly block exists).** PP&E **component
-  balances, accumulated depreciation, and net PP&E are STOCKS** — use the
-  period-end value directly in
-  each column (never impute Q4 by subtraction). **Capital expenditures and
-  Depreciation & Amortization are FLOWS** — if a quarterly block exists, impute a
-  missing quarter as `Q4 = FY − Q1 − Q2 − Q3` **in that series' row**, as a live
-  formula. With the default annual-only timeline this distinction is moot, but state
-  it if you build quarterlies.
+  timeline and do **not** add periods the upstream builds did not lay down. (The
+  full intended horizon is the canonical **Model timeline** in the orchestrator
+  `../SKILL.md` — the four historical fiscal years plus the five projection years,
+  `N+1 … N+5`, after the last historical year; this section mirrors whatever
+  portion of that timeline the upstream builds have laid down.)
+- **Flow vs. stock.** PP&E **component balances, accumulated depreciation, and net
+  PP&E are STOCKS** — use the period-end value directly in each column. **Capital
+  expenditures and Depreciation & Amortization are FLOWS** — each column holds the
+  fiscal year's amount.
 
 > This build is authored section by section. The sections present here — §1 the
 > data identification / pull, §2 the Depreciation build, §3 the Capital
@@ -183,14 +174,14 @@ with a memo that must be 0.
 
 ## The target layout
 
-The sheet shape beneath the `DEPRECIATION SCHEDULE` ALL-CAPS header the scaffold already
-placed. Blank lines are the one-row spacers between blocks. The roll-forward table sits
+The sheet shape beneath the `DEPRECIATION SCHEDULE` ALL-CAPS header, which the server
+lays. Blank lines are the one-row spacers between blocks. The roll-forward table sits
 on top but is built **after** the two builds it refers down to — §2 and §3 first, then
 §4, then §5 (which wires the roll-forward's `Other` row). Each block's rows, Col D tags,
-formatting and formulas are specified **once, in its own section** — build from there.
+row kinds and formulas are specified **once, in its own section** — build from there.
 
 ```
-DEPRECIATION SCHEDULE                         ← ALL-CAPS section header, already in the scaffold
+DEPRECIATION SCHEDULE                         ← ALL-CAPS section header, laid by the server
 
   Depreciation Schedule                       ← block sub-header · rows in §4 — built AFTER §2 and §3
     [roll-forward rows — §4]
@@ -209,7 +200,7 @@ DEPRECIATION SCHEDULE                         ← ALL-CAPS section header, alrea
 annotation has two columns, left to right: the **Col D units tag in parentheses** —
 `(USD in <scale>)` means the contract's Rule 2 sets the money scale; every other tag is
 written as it goes in the cell — and the note in **square brackets**: `[deepKPI INPUT
-…]` for a pulled value, `[FORMULA = …]` for a computed row, plus any styling (`SUM-BAR`,
+…]` for a pulled value, `[FORMULA = …]` for a computed row, plus any row-kind marker (`SUM-BAR`,
 `italic`). Block sub-headers carry no tag.
 
 The PP&E component rows in §2 (`<each PP&E component — issuer's lines>`) are
@@ -217,12 +208,10 @@ The PP&E component rows in §2 (`<each PP&E component — issuer's lines>`) are
 and wording (§1.2); the `Land`, `Buildings`, … rows in the §8 example are one
 issuer's. A company may report three components or a dozen.
 
-**Header hierarchy (match the upstream sections).** Only the ALL-CAPS
-`DEPRECIATION SCHEDULE` header keeps the big-header look (**bold, underlined, size
-16**). The four block sub-headers — `Depreciation Schedule`, `Depreciation`,
-`Capital Expenditures`, `Other` — are **bold, size 12, underlined, and indented
-once** — the sub-header treatment the styling contract gives every section. Do **not** set them to size
-16 (keep them size 12, not the big ALL-CAPS-header look).
+**Header hierarchy (match the upstream sections).** The ALL-CAPS
+`DEPRECIATION SCHEDULE` header is the one section header, and the server lays it.
+The four block headers beneath it — `Depreciation Schedule`, `Depreciation`,
+`Capital Expenditures`, `Other` — are **sub-headers, indented once**.
 
 **Build order vs. layout order.** The roll-forward table is on **top**, but its
 cells **reference the builds below it**, and the `Other` build in turn references
@@ -234,13 +223,11 @@ the dependency graph **acyclic** (see §5.3).
 
 ---
 
-## Section 1 — Identify and pull the deepKPI series (no workbook writing yet)
+## Section 1 — Identify and pull the deepKPI series (no rows laid yet)
 
 This first section writes nothing. It maps each line of the four blocks to a
 deepKPI series and pulls it with `search_kpis` against the **shared inventory**
-(never `list_kpis`). Pull **annual** (`- Annual`) series across the build window;
-add the matching `- 3 Month` quarterly series only if the upstream timeline carried
-a quarterly block.
+(never `list_kpis`). Pull **annual** (`- Annual`) series across the build window.
 
 ### 1.1 — Where each series lives in the shared inventory
 
@@ -281,7 +268,10 @@ a quarterly block.
   Implied Useful Life **and** is the row CONSOLIDATED FINANCIALS and the cost build's
   total-D&A line reference (§6).
 - **Capex sign:** if the cash-flow series comes back negative (an outflow), carry
-  its **magnitude as positive** per the sign conventions.
+  its **magnitude as positive** per the sign conventions. The cell stays an ordinary
+  deepKPI input, its row's comment saying the outflow is carried positive; a sign
+  that differs only because the statement shows an outflow as a deduction never
+  makes the cell a 10-K override.
 
 ### 1.2 — Use the issuer's exact component lines
 
@@ -323,7 +313,7 @@ the **source of truth** for Net PP&E EOP and D&A that the roll-forward refers do
 to.
 
 ```
-  Depreciation                                                                   [bold sub-header, size 12, underlined]
+  Depreciation                                                                   [sub-header]
     <each PP&E component — issuer's lines>            (USD in <scale>)           [deepKPI INPUT — balance-sheet stock]
     Plant, Property, and Equipment Gross              (USD in <scale>)           [FORMULA = SUM(components above); bold, SUM-BAR]
     Accumulated Depreciation                          (USD in <scale>)           [deepKPI INPUT — balance-sheet stock]
@@ -348,15 +338,14 @@ to.
 | `Depreciation & Amortization` | | `(USD in <scale>)` | deepKPI **input** (green, hyperlinked **cash-flow** D&A) | `"D&A from the statement of cash flows. May differ from the D&A line inside the COSTS block — expected. Drives Implied Useful Life; referenced by the roll-forward, by CONSOLIDATED FINANCIALS (Total Depreciation & Amortization, every column) and by the cost build's total-D&A line (projection columns)."` |
 
 - **`Plant, Property, and Equipment Gross`** and **`Plant, Property, and Equipment
-  Net`** each carry the **SUM-BAR** styling (bold, a single thin top
-  border across the data columns). `Gross` is a live `SUM`; `Net` is a live subtraction
-  — never hardcoded.
+  Net`** are each bold and carry the **SUM-BAR**. `Gross` is a live `SUM`; `Net` is a
+  live subtraction — never hardcoded.
 - **`Implied Useful Life`** is the **depreciation driver**: in any **projected** period
   the model sets `D&A = prior-year Net PP&E ÷ Implied Useful Life`, with the forward
   life seeded and held exactly as §9.1 defines (the same driver methodology every
   section uses). Build it as the live ratio for **every historical period**; do not
-  fabricate projected columns the upstream sections did not lay down. Format it as a
-  plain number (years), not a currency.
+  fabricate projected columns the upstream sections did not lay down. It is a
+  number of years, not a currency.
 - **`Depreciation & Amortization`** is the **cash-flow** D&A input — the single most
   important cell in this section, since CONSOLIDATED FINANCIALS and the cost build
   reference it (§6).
@@ -381,17 +370,17 @@ check is the proof the copied table foots to the reported net.)
 Lay this block third. It is short — the capex input and its ratio to revenue.
 
 ```
-  Capital Expenditures                                                           [bold sub-header, size 12, underlined]
+  Capital Expenditures                                                           [sub-header]
     <Component line 1>                                (USD in <scale>)           [deepKPI INPUT; ONLY when the issuer's capital expenditures span more than one cash-flow line — one row per counted line, the issuer's caption, positive magnitude; history only]
     <Component line 2>                                (USD in <scale>)           [deepKPI INPUT; same condition]
-    Capital Expenditures                              (USD in <scale>)           [deepKPI INPUT where the issuer's figure is one cash-flow line; FORMULA = SUM(component rows) where it spans more than one; positive magnitude]
+    Capital Expenditures                              (USD in <scale>)           [deepKPI INPUT where the issuer's figure is one cash-flow line: a plain row; FORMULA = SUM(component rows) where it spans more than one: a total, bold, SUM-BAR; positive magnitude]
     as % of revenue                                   (% of total revenue)       [FORMULA = Capital Expenditures ÷ Total Revenue; italic]
     Guidance: Capital Expenditures                    (USD in <scale>)           [ONLY when the guidance table carries capital expenditures for N+1: red hyperlinked INPUT in the N+1 column, dash elsewhere — §9.2]
 ```
 
 | Row (Col C label) | Lays when | Units (Col D) | Cell, every period column | Comment on the Col C label cell |
 |---|---|---|---|---|
-| `Guidance: Capital Expenditures` | DATA_DEPENDENT | `(USD in <scale>)` | laid only when the orchestrator's guidance table gives capital expenditures for `N+1`: the midpoint as a red constant in the `N+1` column, hyperlinked to the exhibit, written per cell with `drv(value, note, url)`; a dash in every other column | `"Issuer guidance for FY<N+1>: <verbatim>. Midpoint of <low> to <high>. <basis>."` |
+| `Guidance: Capital Expenditures` | DATA_DEPENDENT | `(USD in <scale>)` | laid only when the orchestrator's guidance table gives capital expenditures for `N+1`: the midpoint as a red constant in the `N+1` column, hyperlinked to the exhibit, written as one `driver` cell (its value, `note` and `url`) with no `projrule`; a dash in every other column | `"Issuer guidance for FY<N+1>: <verbatim>. Midpoint of <low> to <high>. <basis>."` |
 | `<Component line>` *(the issuer's cash-flow caption, one row per counted line)* | DATA_DEPENDENT | `(USD in <scale>)` | deepKPI **input** (green, hyperlinked; carried **positive**) in the historical columns; a **dash** in every projection column — the forward figure is carried only at the total | `"<Caption> from the statement of cash flows; one of the lines the issuer counts in its capital expenditures (§1.1). Outflow carried positive."` |
 | `Capital Expenditures` | | `(USD in <scale>)` | deepKPI **input** (green, hyperlinked; carried **positive**) where the issuer's capital expenditures are one cash-flow line; `= SUM(<component rows>, this col)` where they span more than one | `"Capital expenditures as the issuer defines them (<the lines counted>), from the statement of cash flows; ties to the MD&A figure. Outflow carried positive — capex increases PP&E."` |
 | `as % of revenue` | | `(% of total revenue)` | `= <Capital Expenditures, this col> ÷ <Total Revenue, this col>` | `"Capex ÷ total revenue. References the REVENUE build's Total Revenue, not re-entered."` |
@@ -401,10 +390,13 @@ Lay this block third. It is short — the capex input and its ratio to revenue.
   software; Meta's purchases plus principal payments on finance leases. They are
   history only; the forward `Capital Expenditures` is one driver-derived total (§9.2)
   and the component rows are dashes there.
+- **`Capital Expenditures`** is a **total** where it sums component rows: bold, with
+  the **SUM-BAR**, in every column. Where the issuer's figure is one cash-flow line
+  there are no rows for it to total, and it is a plain row with neither.
 
 - `as % of revenue` is a **live formula** referencing the **REVENUE build's
-  `Total Revenue`** row (black formula; the % uses the accounting percent format,
-  italic, per the styling rules). Never re-enter a revenue figure here.
+  `Total Revenue`** row (black formula; the row is italic). Never re-enter a
+  revenue figure here.
 - This `Capital Expenditures` input is what the roll-forward's `Capital
   Expenditures` line **refers down to** (§4).
 
@@ -418,12 +410,12 @@ cells **refer down** to the builds (§2, §3, §5). Wire BOP / Capex / D&A / EOP
 wire `Other` after §5 is built.
 
 ```
-  Depreciation Schedule                                                          [bold sub-header, size 12, underlined]
+  Depreciation Schedule                                                          [sub-header]
     Net Property and Equipment, BOP                   (USD in <scale>)           [FORMULA = prior period's EOP; first historical year is blank]
     Capital Expenditures                              (USD in <scale>)           [FORMULA = ref to the Capital Expenditures build]
     Depreciation & Amortization                       (USD in <scale>)           [FORMULA = ref to the Depreciation build's D&A]
     Other                                             (USD in <scale>)           [FORMULA = ref to the Other build; wired in §5]
-    Net Property and Equipment, EOP                   (USD in <scale>)           [FORMULA = ref to the Depreciation build's Net PP&E; SUM-BAR]
+    Net Property and Equipment, EOP                   (USD in <scale>)           [FORMULA = ref to the Depreciation build's Net PP&E; bold, SUM-BAR]
     Memo: BOP + Capex − D&A + Other − EOP (must = 0)  (USD in <scale>)           [FORMULA; italic; 0 by construction since Other is the plug — §7]
 ```
 
@@ -440,8 +432,8 @@ wire `Other` after §5 is built.
   (dash) and a **reference to the prior column's EOP** in every later column — a
   live formula, never re-keyed.
 - **`Net Property and Equipment, EOP`** is a **direct reference** to the Depreciation
-  build's `Plant, Property, and Equipment Net` (the balance-sheet stock), styled as
-  a **SUM-BAR** (bold, top border). It is **not** a column sum
+  build's `Plant, Property, and Equipment Net` (the balance-sheet stock), bold with
+  the **SUM-BAR**. It is **not** a column sum
   — keeping it a reference (with `Other` as the plug) is what prevents a circular
   reference.
 - The roll-forward reads `EOP = BOP + Capex − D&A + Other`. Carry D&A as positive
@@ -459,7 +451,7 @@ PP&E other than capex and D&A (e.g. disposals, impairments, FX on PP&E,
 acquisitions / divestitures, reclassifications).
 
 ```
-  Other                                                                          [bold sub-header, size 12, underlined]
+  Other                                                                          [sub-header]
     Other                                             (USD in <scale>)           [FORMULA = EOP − BOP − Capex + D&A, from the roll-forward table; a dash in the first historical column — the base year has no walk]
     as % of revenue                                   (% of total revenue)       [FORMULA = Other ÷ Total Revenue; italic]
 ```
@@ -565,15 +557,15 @@ Two consequences:
 ### 6.3 — Sign
 
 This row is a **positive** magnitude (the roll-forward subtracts it in §4).
-CONSOLIDATED FINANCIALS adds it back, so **EBITDA ≥ EBIT** every period; if a
-recalculated workbook shows EBITDA below EBIT, the sign of this row or of the EBITDA
+CONSOLIDATED FINANCIALS adds it back, so **EBITDA ≥ EBIT** every period; if the
+rendered `values` show EBITDA below EBIT, the sign of this row or of the EBITDA
 formula is wrong — fix the formula, never the stored input.
 
 ---
 
 ## Section 7 — Quality checks and the foot
 
-Verify with **live formulas in the workbook** (not by eye) before declaring done:
+Verify from the latest `render_model` response (`values`, `findings`) and the stage output (not by eye) before declaring done:
 
 - **PP&E gross foots.** `Plant, Property, and Equipment Gross = SUM(components)`,
   every period (live `SUM`, not hardcoded).
@@ -599,11 +591,11 @@ Verify with **live formulas in the workbook** (not by eye) before declaring done
 - **The D&A contract row is stable and positive.** `Depreciation & Amortization` in the
   Depreciation build keeps that exact label, carries positive values, and is the only
   D&A row downstream sections reference (§6); this build wrote into no other section.
-- **No hardcodes; recalc clean.** Every total / ratio / roll-forward / plug cell is a
+- **No hardcodes; render clean.** Every total / ratio / roll-forward / plug cell is a
   live formula; only deepKPI-sourced inputs (components, accumulated depreciation, net
   PP&E, cash-flow D&A, cash-flow capex) are literal values, each green and hyperlinked.
-  Recalculate the workbook (LibreOffice / the xlsx skill's `recalc.py`) and confirm
-  **zero formula errors** and that every memo above is 0.
+  Call `render_model` and confirm `cell_errors` is empty
+  (**zero formula errors**) and that every memo above is 0.
 
 ---
 
@@ -699,7 +691,7 @@ the Capex `as % of revenue`, and the Other `as % of revenue` — are the model's
 dial; every projected **dollar** (forward D&A, forward capex, forward Other, and
 therefore forward Net PP&E) is computed from them.
 
-**Driver styling — RED font.** Mark **every forward driver cell red**, the styling rules' color for **estimated / assumption values**. This
+**Driver cells.** Every forward driver cell is a `driver` cell (`../render-tool.md`), which the renderer shows in **red**, the color for **estimated / assumption values**. This
 makes the assumption set visible at a glance and separates the drivers an analyst
 may change from the black formula cells they should not. (§2.1 names
 `Implied Useful Life` the driver and defers here for the forward mechanic.)
@@ -745,9 +737,9 @@ Other, and the forward roll-forward / Net PP&E cells are all **black formula** c
   analyst may **override any driver cell** by typing a value over the formula; the
   cell stays red to signal it is an assumption.
 
-- **Number formats are unchanged.** A red driver keeps the format its historical row
-  already used: `Implied Useful Life` stays a plain number (years); the two `as % of
-  revenue` rows stay accounting-percent. Only the **font color** turns red.
+- **A driver cell changes nothing else about its row.** The row keeps its Col D tag in
+  every column, and the number format follows from the tag: `Implied Useful Life` stays
+  a number of years, and the two `as % of revenue` rows stay percents.
 
 ### 9.2 — The Capital Expenditures build (forward)
 
@@ -755,7 +747,7 @@ Project this block first among the dollar builds — it has no dependency on the
 
 - **`as % of revenue`** (the driver). Leave the **historical** `%` cells exactly as
   §3 laid them (`= Capital Expenditures ÷ Total Revenue`, black). Fill the
-  **forward** `%` cells with the §9.1 driver methodology — `N+1` = the default seed (guided capex, else the latest year), each later year `= the N+1 cell` — and color every forward cell **red**.
+  **forward** `%` cells with the §9.1 driver methodology — `N+1` = the default seed (guided capex, else the latest year), each later year `= the N+1 cell` — every forward cell a **red** driver.
   When the guidance table gives capital expenditures for `N+1`, lay the
   `Guidance: Capital Expenditures` row (§3) and make the `N+1` driver the live
   formula `= <Guidance: Capital Expenditures, N+1> ÷ <Total Revenue, N+1>` — a red
@@ -800,13 +792,13 @@ find them.
   ```
 
   This is the **direction flip** (§9, rule 3): forward Net PP&E mirrors the walk's
-  `EOP` rather than the (now blank) Gross-less-accumulated build. Keep the sum-bar
-  styling.
+  `EOP` rather than the (now blank) Gross-less-accumulated build. The row keeps its
+  sum bar.
 - **`Implied Useful Life`** (the depreciation driver). Historical cells stay the
   black live ratio `= Net PP&E ÷ D&A`. Fill the **forward** cells with the §9.1
   driver methodology — `N+1` = the default seed (the latest year; no guidance item
-  maps to a useful life), each later year `= the N+1 cell` — and color every
-  forward cell **red**. Format stays a number of years.
+  maps to a useful life), each later year `= the N+1 cell` — every
+  forward cell a **red** driver.
 - **`Depreciation & Amortization`** — historical cells stay the green cash-flow
   deepKPI input. For each **forward** column, D&A is the value this build *solves
   for*, rolling depreciation off the opening asset base over the assumed life:
@@ -826,8 +818,8 @@ find them.
 - **`as % of revenue`** (the driver). Leave the **historical** `%` cells exactly as
   §5 laid them (`= Other ÷ Total Revenue`, black). Fill the **forward** `%` cells with
   the §9.1 driver methodology — `N+1` = the default seed (the latest year; no guidance
-  item maps to the plug), each later year `= the N+1 cell` — and color every forward
-  cell **red**. (Historical `Other` is often
+  item maps to the plug), each later year `= the N+1 cell` — every forward
+  cell a **red** driver. (Historical `Other` is often
   small and either sign; the latest-year seed simply carries that run-rate forward.)
 - **`Other`** ($). Leave the **historical** `Other` cells exactly as §5 laid them
   (the black roll-forward **plug**, `= EOP − BOP − Capex + D&A`). For each **forward**
@@ -870,7 +862,7 @@ changes** for the forward columns.
   ```
 
   D&A is carried positive and **subtracted**; capex and Other are **added** (Other
-  signed). Keep the **SUM-BAR** styling. Carry this formula across **all** forward
+  signed). The row keeps its **SUM-BAR**. Carry this formula across **all** forward
   columns; do **not** alter any historical `EOP` cell.
 
 ### 9.6 — Why the forward columns don't go circular (and the forward checks)
@@ -897,7 +889,7 @@ either left forward `Other` as the plug formula (it must be `% × revenue`, §9.
 pointed forward D&A at the **current** column's Net PP&E instead of the **prior**
 column's (§9.3) — fix that.
 
-Forward quality checks (verify with live formulas, not by eye):
+Forward quality checks (verify from the latest `render_model` response and the stage output, not by eye):
 
 - **Roll-forward foot memo stays 0.** `Memo: BOP + Capex − D&A + Other − EOP` (§7) is
   **0** every forward period too — now 0 *by definition*, because forward `EOP` is
@@ -909,10 +901,10 @@ Forward quality checks (verify with live formulas, not by eye):
   should sit in the same plausible band as history; if it doesn't,
   a historical ratio is off (a series not converted to base units on ingest, or a wrong
   D&A series).
-- **Styling is correct.** The three driver rows are **red** in every forward column;
+- **Cell kinds are correct.** The three driver rows are **red** in every forward column;
   every other forward cell (forward D&A, capex, Other, BOP, EOP, Net PP&E) is a **black
   live formula**; the PP&E components, Gross, and Accumulated Depreciation are
-  **blank**. Recalculate the workbook and confirm **zero formula errors**.
+  **blank**. Call `render_model` and confirm `cell_errors` is empty (**zero formula errors**).
 
 ### 9.7 — Worked illustration (projection mechanics)
 
@@ -959,7 +951,7 @@ every column (§6).
 
 ## Section 10 — Downstream handoff
 
-After the schedule is laid down, recalculated, and the foot checks pass:
+After the schedule is laid down, rendered, and the foot checks pass:
 
 - Confirm **zero formula errors**; the Net PP&E tie memo (§2.2) and the roll-forward
   foot memo (§7) are **0** every period; and Implied Useful Life is sane.
@@ -983,7 +975,7 @@ their respective skills.*
 ## Dependencies — rows this build references but does not lay
 
 Per `../SKILL.md` Step 4.2: this build may report a row as missing upstream only if it is
-listed here, its condition evaluates true, and no row in the owner's module matches it.
+listed here, its condition evaluates true, and no row in the owner's stage output matches it.
 Condition false means the fallback, not a finding.
 
 | Row (as referenced here) | Owner | Exists when | Fallback when the condition is false |

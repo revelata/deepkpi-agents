@@ -6,7 +6,7 @@ description: >
   (`revenue/software/software.md`) BEFORE it routes to a revenue sub-build,
   whenever the shared KPI inventory contains **customer-count or user-count** KPI
   data for the company. Receives the resolved `company_id`, official company name,
-  workbook path, the shared KPI inventory, the exact series the router designated
+  the build directory, the shared KPI inventory, the exact series the router designated
   for it to track (the total customer count for an ARR build; the ARPU anchor —
   MAU, DAU, subscribers — for an ARPU build; the best available total otherwise),
   any series that are breakdowns of it, and the build type the router already
@@ -15,10 +15,9 @@ description: >
   header — a single consolidated block when only a total customer count is
   reported, or a consolidated block with a `Change from:` bucket bridge plus one
   roll-forward block per customer bucket when the company also discloses a
-  breakdown. Pulls series via `search_kpis` against the shared inventory; format
-  per ../../../../_common/revelata-excel-styling-rules.md (one row per series,
-  derived cells as live formulas) EXCEPT for time scope and column ordering,
-  which this build overrides (see §1, "Time scope and column ordering"). Produces the
+  breakdown. Pulls series via `search_kpis` against the shared inventory; composes
+  rows for `render_model` (one row per series, derived cells as live formulas); time
+  scope and column ordering are set in §1 ("Time scope and column ordering"). Produces the
   customer / user counts that any downstream revenue sub-build (`arrBuild/`,
   `trBuild/`, `arpuBuild/`, `other/`) can reference.
 ---
@@ -49,8 +48,8 @@ must **not** be re-litigated:
    (see §2.6), not a reason to abandon the build.
 
 **Inputs expected from the router:** resolved `company_id`, official company
-name, the path to the scaffold workbook, the **shared KPI inventory** from the
-orchestrator, the **exact series this build is to track** (designated by the
+name, the build directory (`model.json` and the stage outputs), the **shared KPI
+inventory** from the orchestrator, the **exact series this build is to track** (designated by the
 router's Step 3 table: the total customer count for an ARR build, the ARPU anchor
 for an ARPU build, the best available total for take-rate / other), the **exact
 series that are breakdowns of it**, and the **build type the router already
@@ -62,19 +61,16 @@ different total (§2.4, step 2).
 **Data source:** deepKPI only — see `../../../../_common/data-source-rules.md`. On
 failure, follow `../../../../_common/connection-failure.md`.
 
-**Formatting:** follow `../../../../_common/revelata-excel-styling-rules.md` and
-build with the **xlsx** skill. All conventions there apply here — the
-four-column label system (Col A hidden deepKPI string, Col B hidden index,
-Col C display label, Col D units tag, Col E onward data), one row per distinct
-series, deepKPI-sourced values as pale-green hyperlinked input cells, and
-**every** total / derived cell as a live `=` formula (never a hardcoded number)
-— **except** for the **time scope** and **column ordering**, which this build
-overrides per §1 below.
+**Rows and rendering:** this build composes rows for `render_model`
+(`../../../render-tool.md`), and the server styles the sheet per
+`../../../../_common/revelata-excel-styling-rules.md`. The rows follow these rules: the
+four-column label system (Col A hidden deepKPI string, Col B hidden index, Col C display
+label, Col D units tag, Col E onward data), one row per distinct series, deepKPI-sourced
+values as pale-green hyperlinked input cells, and **every** total / derived cell as a
+live `=` formula (never a hardcoded number). The **time scope** and **column ordering**
+are set in §1 below.
 
-## Section 1 — Time scope and column ordering (overrides the common styling rules)
-
-These rules **override** the corresponding conventions in
-`../../../../_common/revelata-excel-styling-rules.md` for this build:
+## Section 1 — Time scope and column ordering
 
 - **Time scope — historical window = last 4 fiscal years.** Limit the historical
   columns to the **four most recent fiscal years** for which deepKPI has data
@@ -92,10 +88,7 @@ These rules **override** the corresponding conventions in
   customer roll-forward, **even though software issuers very commonly report
   customer counts every quarter.** The whole model horizon is annual (four
   historical + five projection fiscal years), and the roll-forward must line up
-  column-for-column with the revenue build that follows it. (If a later section
-  of the workbook is genuinely quarterly, the standard column-ordering rule
-  applies there: put annual columns first, then a blank separator, then quarterly
-  columns.)
+  column-for-column with the revenue build that follows it.
 - **Customers are a STOCK, not a flow — never sum quarters.** When only a
   quarterly customer series exists, the **annual EOP is the fiscal-year-end
   (Q4 / FYE) value of that series** — the count as of the last day of the fiscal
@@ -140,10 +133,10 @@ a breakdown exists, Layout B is required.
 ### 2.1 — Layout A — total customers only
 
 ```
-  <Population> Roll Forward                                                  [indent 1; bold + underlined block header — the issuer's noun for the counted population: `Paying Users Roll Forward`, `Daily Active People Roll Forward`; `Customer Roll Forward` only when the issuer names none]
-    BOP                                         (<customer unit>, in <scale>)  [indent 2; FORMULA = prior FY EOP; blank in the base year]
-    Net New Additions                           (<customer unit>, in <scale>)  [indent 2; FORMULA plug = EOP − BOP; blank in the base year]
-  EOP                                         (<customer unit>, in <scale>)  [indent 1, bold; SUM-BAR; deepKPI INPUT — reported period-end count]
+  <Population> Roll Forward                                                  [indent 1; block header — the issuer's noun for the counted population: `Paying Users Roll Forward`, `Daily Active People Roll Forward`; `Customer Roll Forward` only when the issuer names none]
+    BOP                                         (<customer unit>, in <scale>)  [FORMULA = prior FY EOP; blank in the base year]
+    Net New Additions                           (<customer unit>, in <scale>)  [FORMULA plug = EOP − BOP; blank in the base year]
+  EOP                                         (<customer unit>, in <scale>)  [bold; SUM-BAR; deepKPI INPUT — reported period-end count]
 ```
 
 **Row table** (the rows above, as the Step 5 audit reads them; `Lays when` per
@@ -163,35 +156,35 @@ period-end count.
 ### 2.2 — Layout B — total customers plus a breakdown
 
 ```
-  <Population> Roll Forward                                                  [indent 1; bold + underlined block header — the issuer's noun for the counted population: `Paying Users Roll Forward`, `Daily Active People Roll Forward`; `Customer Roll Forward` only when the issuer names none]
-    BOP                                         (<customer unit>, in <scale>)  [indent 2; FORMULA = prior FY EOP; blank in the base year]
+  <Population> Roll Forward                                                  [indent 1; block header — the issuer's noun for the counted population: `Paying Users Roll Forward`, `Daily Active People Roll Forward`; `Customer Roll Forward` only when the issuer names none]
+    BOP                                         (<customer unit>, in <scale>)  [FORMULA = prior FY EOP; blank in the base year]
     Change from:                                                               [indent 2; label row — no values in any period column]
-      <Bucket 1>                                (<customer unit>, in <scale>)  [indent 3; FORMULA = Bucket 1 block's Net New Additions]
-      <Bucket 2>                                (<customer unit>, in <scale>)  [indent 3; FORMULA = Bucket 2 block's Net New Additions]
-  EOP                                         (<customer unit>, in <scale>)  [indent 1, bold; NO sum bar; deepKPI INPUT — reported total period-end count]
-    Net New Additions                         (<customer unit>, in <scale>)  [indent 2; FORMULA memo = EOP − BOP; blank in the base year]
+      <Bucket 1>                                (<customer unit>, in <scale>)  [FORMULA = Bucket 1 block's Net New Additions]
+      <Bucket 2>                                (<customer unit>, in <scale>)  [FORMULA = Bucket 2 block's Net New Additions]
+  EOP                                         (<customer unit>, in <scale>)  [bold; NO sum bar; deepKPI INPUT — reported total period-end count]
+    Net New Additions                         (<customer unit>, in <scale>)  [FORMULA memo = EOP − BOP; blank in the base year]
 
-  <Bucket 1>                                                                 [indent 1; bold + underlined block header]
-    BOP                                         (<customer unit>, in <scale>)  [indent 2; FORMULA = prior FY EOP; blank in the base year]
-    Net New Additions                           (<customer unit>, in <scale>)  [indent 2; FORMULA plug = EOP − BOP; blank in the base year]
-  EOP                                         (<customer unit>, in <scale>)  [indent 1, bold; SUM-BAR; deepKPI INPUT, or derived — see §2.4]
+  <Bucket 1>                                                                 [indent 1; block header]
+    BOP                                         (<customer unit>, in <scale>)  [FORMULA = prior FY EOP; blank in the base year]
+    Net New Additions                           (<customer unit>, in <scale>)  [FORMULA plug = EOP − BOP; blank in the base year]
+  EOP                                         (<customer unit>, in <scale>)  [bold; SUM-BAR; deepKPI INPUT, or derived — see §2.4]
 
-  <Bucket 2>                                                                 [indent 1; bold + underlined block header]
-    BOP                                         (<customer unit>, in <scale>)  [indent 2; FORMULA = prior FY EOP; blank in the base year]
-    Net New Additions                           (<customer unit>, in <scale>)  [indent 2; FORMULA plug = EOP − BOP; blank in the base year]
-  EOP                                         (<customer unit>, in <scale>)  [indent 1, bold; SUM-BAR; deepKPI INPUT, or derived — see §2.4]
+  <Bucket 2>                                                                 [indent 1; block header]
+    BOP                                         (<customer unit>, in <scale>)  [FORMULA = prior FY EOP; blank in the base year]
+    Net New Additions                           (<customer unit>, in <scale>)  [FORMULA plug = EOP − BOP; blank in the base year]
+  EOP                                         (<customer unit>, in <scale>)  [bold; SUM-BAR; deepKPI INPUT, or derived — see §2.4]
 ```
 
 Notes on Layout B that are **not** optional:
 
 - **`Change from:` is a label-only row.** It carries no values in any period
-  column — the cells are empty, as on every header, and the label is bold and
-  underlined. It exists to head the bucket bridge, exactly as written.
+  column — the cells are empty, as on every header. It exists to head the bucket
+  bridge, exactly as written.
 - **Each `Change from: <Bucket n>` row references that bucket block's
   `Net New Additions` cell directly** (`=<col><bucket n NNA row>`), so the
   bridge has one definition and cannot drift from the bucket blocks.
-- **`Net New Additions` sits BELOW `EOP` in the consolidated block**, indented one
-  further level, as a **memo** line. It is `= EOP − BOP`. It is deliberately
+- **`Net New Additions` sits BELOW `EOP` in the consolidated block**, as a
+  **memo** line. It is `= EOP − BOP`. It is deliberately
   redundant with the `Change from:` rows — that redundancy **is** the footing
   check (see §4; §3.6 for the projection columns).
 - **One bucket block per bucket**, laid out **after** the consolidated block, in
@@ -227,8 +220,8 @@ formulas:
   consolidated **`Net New Additions` memo** is `= EOP − BOP`.
 - Every non-input cell (BOP, the Net New Additions plug, the `Change from:` rows,
   the memo, and every derived-bucket EOP) is a live `=` formula — never a
-  hardcoded number. After building, **recalculate** (LibreOffice / the xlsx
-  skill's `recalc.py`) and confirm **zero formula errors**, then confirm the
+  hardcoded number. After building, call `render_model` and confirm `cell_errors`
+  is empty (**zero formula errors**), then confirm the
   consolidated **EOP** ties to the filing.
 
 ### 2.4 — Constructing the buckets — reported, derived, and residual
@@ -299,7 +292,7 @@ unreported slice is **derivable and must be built**. If the filing reports
 `Total customers` and `Customers with ARR > $100K` and nothing else, the second
 bucket is **`Customers — ARR under $100K`**, whose EOP in every year is the live
 formula **`Total EOP − (ARR > $100K) EOP`**. Name it for what it actually is
-(the complement of the reported cohort), style its EOP as a **formula** cell
+(the complement of the reported cohort), lay its EOP as a **formula** cell
 (black font, no fill, no hyperlink — it is derived, not sourced), and give it a
 cell comment stating the derivation. **A two-bucket build where one bucket is
 derived is the expected outcome for most software issuers** — treat it as the
@@ -415,8 +408,8 @@ is a direct, independent validation of both the BOP chain and the EOP inputs. If
 they disagree, the usual causes are a restated customer definition or an
 acquisition; resolve and document it rather than overwriting the plug.
 
-**Provenance & styling for 10-K-sourced counts.** When an EOP value comes from
-the 10-K key-metrics disclosure rather than a deepKPI series, style the cell as a
+**Provenance for 10-K-sourced counts.** When an EOP value comes from
+the 10-K key-metrics disclosure rather than a deepKPI series, lay the cell as a
 **10-K-sourced input** (gold fill, dark-blue hyperlinked value linked to **that
 fiscal year's** 10-K filing URL) and attach a cell comment like *"Source: FY20XX
 10-K, MD&A, Key Business Metrics."* Add one Notes line: `Revenue: customer counts
@@ -445,56 +438,38 @@ mis-tagged / missing>.`
   Enter the stated number and say so in that cell's comment: `Issuer reports
   'approximately 10,000'.` Do not invent precision. It is not a Notes line.
 
-### 2.8 — Indentation & styling
+### 2.8 — Header levels, row kinds and cell kinds
 
-- **Global border rule (whole sheet):** **never use a double-lined border
-  anywhere.** Every subtotal / total is marked with a **single-lined "sum bar"** — a
-  thin top border applied **only across the data columns (Col E onward)** — never a
-  double line, and never a bottom border on the row above the total.
+- **Totals (whole sheet):** every subtotal / total is marked with a
+  **sum bar**.
 - **Block headers** (`<Population> Roll Forward`, and each `<Bucket>` header): **indent
-  once** in Col C (`Alignment(indent=1)` — the cell's real indent, never leading
-  spaces), **bold and underlined**.
+  once** (a label never begins with spaces).
   Blocks are separated by **one blank spacer row**.
-- **Main line items** (`BOP`, `Change from:`, `Net New Additions`): **indent twice**
-  in Col C — one level deeper than the block header; `EOP`, the block's total, back at
-  **indent once**, bold. The renderer sets these from the row's kind (styling rules).
-- **Sub-lines** (the `<Bucket n>` rows beneath `Change from:`): **indent three** in
-  Col C; the `Net New Additions` memo beneath the consolidated `EOP` in Layout B sits at
-  the items' level, **indent twice**.
+- **The `Change from:` label row** is a header at **indent twice**, one level deeper
+  than the block header. `EOP`, the block's total, is bold. The renderer sets every
+  data row's indent from the row's kind.
 - **Col D units tag:** every count row carries one — see "Number format and units" below
   for the noun and the scale.
 - **Col C label pattern:** one convention sheet-wide — bucket names use an **em
   dash** to separate the metric from the qualifier (`Customers — ARR $1M and
   above`), never parentheses. Spell out cohort thresholds; `ARR` is
   industry-standard and may be abbreviated.
-- **`EOP` rows are bold**, and their sum bar is a **single-lined top border on the
-  data columns only**: in **Layout A** the single block's `EOP` gets a single-lined
-  sum bar; in **Layout B** each **bucket block's `EOP`** gets a single-lined sum
-  bar, while the **consolidated block's `EOP`** is **bold with no sum bar** (it is
-  the reported total, bridged by the `Change from:` rows, not a column-sum of the
-  rows directly above it). **No double-lined borders anywhere**, and **no bottom
-  border on the row above a total** — the single-lined sum bar on the total row is
-  the only total rule.
-- **Horizontal rules never run through the row-header columns.** Every sum bar is
-  applied **only across the data columns (Col E onward)**. The **row-header / label
-  columns (Col A, B, C, and the Col D units tag) must carry no top or bottom
-  border** on any row. Do **not** let a sum bar bleed into the label block: set the
-  border on `E`…(last data column) only, and leave `A:D` borderless.
-- **Underline is for block headers, not total rows.** Block / bucket headers carry a
-  **font underline on the Col C label** (`Font(underline="single")`) in addition to
-  bold. **`EOP` total rows are bold only** (no label underline) — their total is
-  conveyed by the single-lined sum bar across the data columns. Never draw a cell
-  border in the label columns to signal a total; labels never carry borders.
+- **`EOP` rows are bold**: in **Layout A** the single block's `EOP` gets a sum bar; in
+  **Layout B** each **bucket block's `EOP`** gets a sum bar, while the **consolidated
+  block's `EOP`** is **bold with no sum bar** (it is the reported total, bridged by
+  the `Change from:` rows, not a column-sum of the rows directly above it). A total
+  row states its sum bar with its `sumbar` field (`../../../render-tool.md`), and the
+  renderer draws it.
 - **deepKPI input** cells (reported EOPs): pale-green fill, dark-blue
-  hyperlinked value. **10-K-sourced** cells: distinct fill (e.g. light
-  gold) + a cell comment citing the key-metrics disclosure, and the §2.6 Notes
+  hyperlinked value. **10-K-sourced** cells: gold fill, with a
+  cell comment citing the key-metrics disclosure, and the §2.6 Notes
   line. **Formula cells** (BOP, the Net New Additions plug, `Change from:`
   rows, the memo, derived-bucket EOPs, residual EOPs): black font, no fill, no
   hyperlink.
-- The `Change from:` label row carries **no values** — every period cell shows a
-  dash.
-- The `Net New Additions` **memo** line in Layout B is **italic** (label and
-  values) to mark it as a memo/tie-out rather than a build line, and carries a
+- The `Change from:` label row carries **no cells** — its period cells are empty,
+  as on every header.
+- The `Net New Additions` **memo** line in Layout B is **italic**,
+  to mark it as a memo/tie-out rather than a build line, and carries a
   cell comment stating `= EOP − BOP` and that it must equal the sum of the
   `Change from:` rows.
 - The `Net New Additions` **plug** in each block carries a cell comment stating
@@ -511,8 +486,7 @@ mis-tagged / missing>.`
     Additions` memo — is a count, so the tag `(<customer unit>, in <scale>)` is filled
     with the noun the issuer's metric uses — `customers`, `users`, `subscribers`,
     `members` — the one noun the issuer settles, because the roll-forward counts
-    whatever its key-metrics disclosure counts. Use an accounting **count** format so a
-    negative `Net New Additions` displays in parentheses.
+    whatever its key-metrics disclosure counts.
   - **The scale is set by the per-unit row that divides by this count, not defaulted to
     ones.** Where a revenue build divides a money row by one of these rows — ARPU by
     `Users`, Average ACV by `Total New Customers` — money scale ÷ count scale = per-unit
@@ -523,15 +497,16 @@ mis-tagged / missing>.`
     `(customers)`. Projection drivers are counts too and keep the same tag.
 - **Reading the layout blocks (§2.1, §2.2).** Each row's annotation has two columns,
   left to right: the **Col D units tag in parentheses** — `(<customer unit>, in
-  <scale>)` is filled as described above — and the note in **square brackets**: the
-  row's real cell indent, then `deepKPI INPUT …` for a pulled value, `FORMULA …` for a
-  computed row, plus styling (`bold`, `SUM-BAR`, `NO sum bar`) and where the cell is
+  <scale>)` is filled as described above — and the note in **square brackets**: for a
+  header its level, otherwise `deepKPI INPUT …` for a pulled value, `FORMULA …` for a
+  computed row, plus any row-kind marker (`bold`, `SUM-BAR`, `NO sum bar`) and where the cell is
   blank. Block headers and the `Change from:` label row carry no tag.
 
 ### 2.9 — Pre-delivery checklist (historical roll-forward)
 
 Run this before touching a projection column. Every item is a rule stated above;
-verify with **live formulas in the workbook** (not by eye).
+verify from the latest `render_model` response (`values`, `findings`) and the stage
+output (not by eye).
 
 - [ ] The layout matches the data: Layout B wherever the inventory or the 10-K gives a
       customer breakdown that partitions the total, Layout A only when §2.4 step 7's
@@ -557,8 +532,8 @@ verify with **live formulas in the workbook** (not by eye).
       series is that series' fiscal-year-end point, never a sum or average of quarters,
       and each such cell's comment says so (§2 conventions).
 - [ ] Every count came from deepKPI first and was checked against the 10-K key-metrics
-      disclosure (§2.6); any cell taken from the 10-K carries the gold override fill, a
-      cell comment citing the disclosure, and a matching Notes line.
+      disclosure (§2.6); any cell taken from the 10-K is a 10-K override cell with a
+      cell comment citing the disclosure and a matching Notes line.
 - [ ] No §2.7 trap survived: no cohort exceeds the total in any year, no ×1,000 scaling
       or cross-tagged series, no restated definition without its Notes line and
       marked cells, no approximate ("approximately 10,000") figure entered without a
@@ -567,19 +542,17 @@ verify with **live formulas in the workbook** (not by eye).
       `EOP`, the memo — carries `(<customer unit>, in <scale>)` in Col D with **one**
       noun and **one** display scale throughout the build (§2.8); block headers and the
       `Change from:` label row carry no tag.
-- [ ] Styling per §2.8: block and bucket headers bold + underlined at indent once; line
-      items at indent once and sub-lines at indent twice, all by the cell's real indent
-      property; `EOP` rows bold with a single-lined sum bar across the data columns only
-      in Layout A and in every bucket block, and **no** sum bar on the Layout B
-      consolidated `EOP`; never a double line, never a border on Col A–D; deepKPI inputs
+- [ ] Row and cell kinds per §2.8: block and bucket headers at indent once;
+      `EOP` rows bold with a sum bar in Layout A and in every bucket block,
+      and **no** sum bar on the Layout B consolidated `EOP`; deepKPI inputs
       pale-green and hyperlinked; formula cells black with no fill; bucket labels use
       the em-dash pattern; the plug and memo rows carry their comments.
-- [ ] After recalculation (LibreOffice / the xlsx skill's `recalc.py`), **zero formula
+- [ ] `render_model` returns empty `cell_errors`: **zero formula
       errors** and **no circular references**.
 
 ## Section 3 — Projections (forecast years)
 
-After the **historical** roll-forward above is laid down, recalculated, and
+After the **historical** roll-forward above is laid down, rendered, and
 reconciled to the filing's reported customer count, **extend every roll-forward
 into the projection window** before handing back to the router. The projection
 window is the **five fiscal years after the last historical year** (`N+1 … N+5`)
@@ -613,9 +586,9 @@ So in each projection column, for **every block that carries a driver** (see §3
   as the modeler's forward net-adds assumption (still can be negative). Seed it by
   the default seed (`../../../SKILL.md`, Build mechanics): the **guided** figure
   where the guidance table carries net additions or an ending count for this block's
-  population for `N+1`, written with `drivers_fixed()` and hyperlinked to the
-  exhibit; else the **latest historical year's** Net New Additions, written with
-  `drivers()`. Later years reference `N+1`. A negative latest year carries forward
+  population for `N+1`, written with a `fixed` `projrule` with the exhibit as its
+  `url`; else the **latest historical year's** Net New Additions, written with
+  the `latest` `projrule`. Later years reference `N+1`. A negative latest year carries forward
   negative; the comment says which rung set the seed.
 - **EOP** — **formula**, `= BOP + Net New Additions`.
 
@@ -633,8 +606,8 @@ Additions`**, exactly like a reported bucket. Derivation applies to the
 historical half only. Add one Notes line so the inversion is visible to whoever
 picks up the model: `Revenue: in the forecast each customer bucket has its own
 net-additions assumption; in history the <bucket> count is the remainder of the
-total.` Confirm after recalculation that the workbook reports **no circular
-reference**.
+total.` Confirm after `render_model` that there is **no circular
+reference** (`cell_errors` is empty).
 
 ### 3.3 — Drivers are the only projection inputs; everything else drags across
 
@@ -675,43 +648,27 @@ New Additions driver — drivers are **never shared** across blocks:
   above that is three driver sets — ARR $1M and above, ARR $100K to $1M, and ARR
   under $100K — each set independently.
 
-### 3.5 — Driver (assumption) cell styling
+### 3.5 — Driver (assumption) cells
 
-Mark **every** projection driver cell so it reads as a forward assumption —
-visually distinct from both the formula cells and the historical deepKPI input
-cells:
+Every projection driver cell is a `driver` cell (`../../../render-tool.md`), which the
+renderer shows as a forward assumption — visually distinct from both the
+formula cells and the historical deepKPI input cells:
 
-- **Font color red** — the "estimated / external values"
-  convention in `../../../../_common/revelata-excel-styling-rules.md`. Only the
-  **driver** cells go red; formula-derived projection cells stay black (see the
-  last bullet). Red font is what marks a value as a projected assumption.
-- **A dashed box on all four sides of each individual driver cell.** Build a
-  `Side(border_style="dashed")` and apply it to **`left`, `right`, `top`, and
-  `bottom`** of **every** driver cell, one complete box **per cell** — e.g.
-  `Border(left=dashed, right=dashed, top=dashed, bottom=dashed)`. This is a
-  hard requirement, and the most common way to get it wrong:
-    - **Do not** reduce the box to a single bottom border (or any one/two sides).
-      A lone `bottom="thin"` — the subtotal-rule styling from the historical
-      columns — is **not** a driver box; if a driver cell shows only a bottom
-      border, the styling was not applied and must be fixed.
-    - Each driver cell gets its **own** four-sided box; do not draw one rectangle
-      around a range and leave interior cell edges open. Adjacent driver cells
-      each carry a full dashed box so every individual assumption cell is boxed.
-    - Apply the dashed box **after** any shared row-border pass, so a later
-      `bottom`-border write cannot overwrite the box's bottom side.
+- **Red, in a dashed box** — the convention for estimated / external values. Only the
+  **driver** cells are red; formula-derived projection cells stay black (see the
+  last bullet). Red is what marks a value as a projected assumption.
 - **No pale-green fill and no hyperlink** — projection drivers are assumptions,
-  not deepKPI-sourced actuals, so they do **not** receive the pale-green input fill
-  or the provenance hyperlink reserved for historical input cells.
+  not deepKPI-sourced actuals, so they are never input cells and carry no
+  provenance hyperlink.
 - **Formula** cells in the projection columns (BOP, EOP, the `Change from:` rows,
-  the memo) keep the standard formula styling — **black** font, no fill, no dashed
-  box — identical to their historical-column formula styling. The red font and the
-  dashed box are reserved for the driver (assumption-input) cells alone.
+  the memo) are ordinary **black** formula cells, the same kind as in the historical
+  columns. Only the driver (assumption-input) cells are `driver` cells.
 
 ### 3.6 — Checks (projection)
 
 - By construction each projected block **foots** (`EOP = BOP + Net New
-  Additions`); recalculate (LibreOffice / the xlsx skill's `recalc.py`) and
-  confirm **zero formula errors** and **no circular references**.
+  Additions`); call `render_model` and confirm `cell_errors` is empty:
+  **zero formula errors** and **no circular references**.
 - Confirm **`N+1` BOP equals `N` EOP** for every block — the projection joins the
   actuals with no gap or discontinuity.
 - In Layout B, confirm the consolidated projected **EOP** still equals
@@ -743,7 +700,7 @@ counts sourced from **deepKPI and SEC Filing Markdowns**:
 
 ## Section 5 — Hand back to the router
 
-Once the customer roll-forward is laid down, recalculated, and reconciled to the
+Once the customer roll-forward is laid down, rendered, and reconciled to the
 filing's reported customer count, hand control back to the software router
 (`../software.md`) — specifically to its **Step 4**. The router already selected
 the build type before invoking this skill; it will now dispatch to that sub-build

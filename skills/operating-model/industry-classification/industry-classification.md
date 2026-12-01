@@ -4,7 +4,7 @@ description: >
   Classifies a US public company into one of the three industries the
   operating-model skill supports — restaurant, retail, software — or returns
   UNSUPPORTED. Invoked by the `operating-model` orchestrator (its Step 1.2)
-  right after the company is resolved and before any workbook is created or
+  right after the company is resolved and before the model timeline is fixed or
   any KPI inventory is pulled. Makes exactly one deepKPI call,
   `get_company_summary`, applies the criteria below in fixed precedence, and
   hands back the industry with a one-line basis. Both the revenue router and
@@ -17,8 +17,8 @@ This sub-skill is part of the `operating-model` system. It owns **one decision,
 made once**: which of the supported industries the company belongs to. The
 orchestrator invokes it at Step 1.2 and passes the result to the `revenue` and
 `costs` routers, so revenue and costs can never disagree about what the company
-is, and a company the skill cannot model is turned away **before** a scaffold is
-written or `list_kpis` is run.
+is, and a company the skill cannot model is turned away **before** the timeline is
+fixed or `list_kpis` is run.
 
 **Supported industries:** **restaurant**, **retail**, **software / technology**.
 Everything else is **unsupported**. There is no generic fallback build: an
@@ -239,7 +239,7 @@ Return exactly one of:
   is and which bucket it came closest to and why it did not fit.
 
 Where the summary was ambiguous, the user has already confirmed the industry
-(Step 2) — say so in the basis. Do not write to any workbook; this skill produces
+(Step 2) — say so in the basis. Do not write a stage output; this skill produces
 a determination, not rows.
 
 ## Notes

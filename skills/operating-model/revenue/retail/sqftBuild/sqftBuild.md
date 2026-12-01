@@ -17,9 +17,8 @@ description: >
   are NOT modeled per square foot — each gets its own block projected off its own
   year-over-year growth. A Consolidated Revenue block sums in-store revenue and the
   streams to Total Revenue. Pulls series via `search_kpis` from the shared
-  inventory; format per ../../../../_common/revelata-excel-styling-rules.md (one row
-  per series, derived cells as live formulas) EXCEPT for time scope (last 4 fiscal
-  years), which this build overrides. Sections: §0 mode gate, §1 square footage,
+  inventory; composes rows for `render_model` (one row per series, derived cells as
+  live formulas); time scope is the last 4 fiscal years. Sections: §0 mode gate, §1 square footage,
   §2 store economics, §3 other revenue streams, §4 consolidated revenue, §5
   multi-banner, §6 worked examples, projections, §7 downstream handoff.
 ---
@@ -43,8 +42,8 @@ lines and **references the EOP store counts already present** — it does not
 rebuild the store roll-forward.
 
 **Inputs expected from the router:** resolved `company_id`, official company
-name, the path to the scaffold workbook (with the store roll-forward already laid
-down and projected), the **shared KPI inventory** from the orchestrator, the
+name, the build directory (`model.json` and the stage outputs, with the store
+roll-forward already laid down and projected), the **shared KPI inventory** from the orchestrator, the
 router's note that the **location gate PASSED** and that builds A and B were not
 satisfied, plus the location build's hand-back report (block level, flow tier,
 whether a Franchised & Licensed roll exists, and any 10-K override cells).
@@ -52,17 +51,14 @@ whether a Franchised & Licensed roll exists, and any 10-K override cells).
 **Data source:** deepKPI only — see `../../../../_common/data-source-rules.md`. On
 failure, follow `../../../../_common/connection-failure.md`.
 
-**Formatting:** follow `../../../../_common/revelata-excel-styling-rules.md` and
-build with the **xlsx** skill. All conventions there apply here — one row per
-distinct series, deepKPI-sourced values as pale-green hyperlinked input cells,
-and **every** total / derived cell as a live `=` formula (never a hardcoded
-number) — **except** for the **time scope**, which this build overrides per the
-"Time scope" section below.
+**Rows and rendering:** this build composes rows for `render_model`
+(`../../../render-tool.md`), and the server styles the sheet per
+`../../../../_common/revelata-excel-styling-rules.md`. The rows follow these rules: one
+row per distinct series, deepKPI-sourced values as pale-green hyperlinked input cells,
+and **every** total / derived cell as a live `=` formula (never a hardcoded number). The
+**time scope** is set in the "Time scope" section below.
 
-## Time scope (overrides the common styling rules)
-
-This rule **overrides** the corresponding convention in
-`../../../../_common/revelata-excel-styling-rules.md` for this build:
+## Time scope
 
 - **Time scope — historical window = last 4 fiscal years.** Limit the historical
   columns to the **four most recent fiscal years** for which deepKPI has data
@@ -82,8 +78,9 @@ This rule **overrides** the corresponding convention in
 > **Use the location build's fiscal-year mapping — do not re-derive it.** The
 > location build already resolved the retail 52/53-week calendar problem (deepKPI
 > date stamps are inconsistent between issuers *and between series within one
-> issuer*). Read that mapping off the workbook's existing columns and write every
-> revenue and square-footage value into the column its fiscal year already owns.
+> issuer*). Read that mapping from the location build's stage output and the latest
+> `values` (the fiscal year-ends are in `model.json`), and write every revenue and
+> square-footage value into the column its fiscal year already owns.
 > **Re-deriving the mapping here is how revenue ends up one column off its store
 > count**, which corrupts every per-unit figure in the build while still looking
 > plausible. See §2 of `../locationBuild/locationBuild.md`.
@@ -162,7 +159,7 @@ its own block and its own growth assumption (§3).
   the build. State the universe in a Col C comment and one Notes line: *"Revenue:
   store economics are on company-operated stores; franchise and license fee income
   is a separate stream."*
-- **Inputs vs. formulas (unchanged from the styling rules).** Only values taken
+- **Inputs vs. formulas.** Only values taken
   straight from deepKPI are **input cells** (pale-green fill,
   dark-blue hyperlinked value linked to the filing). **Every other cell is a live
   `=` formula** (black font, no fill). Projection **drivers** are red font +
@@ -171,49 +168,31 @@ its own block and its own growth assumption (§3).
   number.
 - **Label / comment / spacing discipline.** Col C labels are **plain descriptive
   text**; the operand recipe for each formula row goes in a **cell comment on the
-  Col C label cell** (author `Revenue Build`), not in the visible label.
-  Indentation, bold / border, and the one-blank-row-between-blocks rule follow
-  `../../../../_common/revelata-excel-styling-rules.md` — including its
-  **Indentation — real cell indent, never leading spaces** rule, restated below.
-- **Indent mapping — real cell indents, never leading spaces.** "Indent once" =
-  **`Alignment(indent=1)`** on the Col C cell; "indent twice" = **`indent=2`**.
-  These are the cell's **actual indent property** — the openpyxl equivalent of
-  Excel's **Home → Increase Indent** (`Alt, H, 6`) — and are applied with
+  Col C label cell**, not in the visible label.
+  One blank row separates blocks.
+- **Header levels — never leading spaces.** "Indent once" on a block header =
+  **indent level 1**, with
   **no leading spaces in the label string**. Padding a label with spaces is
-  prohibited: the block-header underline (`Font(underline="single")`) draws under
-  the padding characters and produces a ragged rule running left of the text, the
+  prohibited: the
   padded label breaks `MATCH` / `VLOOKUP` against it, and the spaces are invisible
-  in the Excel UI so the user can neither see nor fix them. When setting a cell's
-  `Alignment`, **keep the existing `horizontal` / `vertical` settings and add
-  `indent=n`** — do not replace the whole `Alignment` object, and do not prepend
-  spaces:
-
-  ```python
-  # right
-  c = ws["C12"]; c.value = "Total Square Footage"     # no padding in the string
-  a = c.alignment
-  c.alignment = Alignment(horizontal=a.horizontal, vertical=a.vertical, indent=1)
-
-  # wrong
-  c.value = "  Total Square Footage"                  # leading spaces — prohibited
-  ```
+  in the Excel UI so the user can neither see nor fix them. The renderer applies
+  the indent: a header row states its level in its `indent` field, every other row's
+  level follows from its kind, and a label that
+  begins with a space is reported as an `indent` finding.
 
   The block headers in the layout below (`Square Footage`, `Store Economics`,
-  `Consolidated Revenue`, each other-stream name) sit at **indent once — the same
-  level as their own line items** — **bold and underlined**. A header is set apart
-  by the bold + underline, **not** by a deeper or shallower indent than the rows it
-  heads. They are sub-headers beneath the `REVENUE` ALL-CAPS header, not ALL-CAPS
-  headers themselves, so they do **not** take the 16pt treatment.
+  `Consolidated Revenue`, each other-stream name) sit at **indent once**. They are
+  sub-headers beneath the `REVENUE` ALL-CAPS
+  header, not ALL-CAPS headers themselves.
 
   **The ASCII row map below draws the hierarchy with spaces for legibility only.**
-  Those spaces are diagram, not data — read each row's `← indent once` / `← indent
-  twice` annotation and apply it with `Alignment(indent=n)`.
+  Those spaces are diagram, not data; only a block header's annotation gives a level.
 - **Number format and units.** Storage, the number-format strings, and the tag
   grammar come from `../../../../_common/revelata-excel-units-and-scale.md`, and every
   row's family follows from that file's Rule 4 — an input row's from its deepKPI `unit`
   field, a derived row's from the dimensions of its formula. **The Col D tag for every
   row this build writes is shown in the row maps under "The row layout
-  (authoritative)" below**, immediately after each row's formatting annotation, and in
+  (authoritative)" below**, immediately after each row's `←` annotation, and in
   the `Units (Col D)` column of the §1–§4 formula tables. Money rows there show the
   placeholder `(USD in <scale>)`: the contract's Rule 2 supplies the scale — millions
   by default, thousands where the digit test puts a small filer.
@@ -236,8 +215,7 @@ its own block and its own growth assumption (§3).
     comment: *"Displayed in plain square feet by convention; the operands are in
     millions and ones, so this row does not reconcile on the page. The formula divides
     base-unit values and is exact."*
-  - `YoY %` rows are an **italic label + italic data** accounting-style
-    percent row per the styling rules.
+  - `YoY %` rows are **italic**.
 
 ---
 
@@ -247,13 +225,13 @@ Lay the rows in exactly this order beneath the store roll-forward the location
 build produced. This layout is the specification — do not reorder it, do not add
 rows outside it, and do not drop the memo rows.
 
-**Read `← indent once` / `← indent twice` as `Alignment(indent=1)` /
-`Alignment(indent=2)` on the Col C cell.** The whitespace inside the block below is
+**Read a block header's `← indent once` as indent level 1.** The whitespace inside
+the block below is
 there to draw the hierarchy on the page; **no label is ever written with leading
 spaces**.
 
-**Each row's annotation has three columns, left to right:** the Col C formatting
-after the `←` (indent, bold, underline, sum bar); the **Col D units tag in
+**Each row's annotation has three columns, left to right:** the row's kind
+after the `←` (block header with its level, bold, italic, sum bar); the **Col D units tag in
 parentheses** — `(USD in <scale>)` means the contract's Rule 2 sets the money scale,
 every other tag is written as it goes in the cell; and the formula or note in
 **square brackets** — `[= …]` is the cell formula, `[MODE A ONLY]` is a note, never a
@@ -263,36 +241,36 @@ tag. Block headers carry no tag.
 [ store roll-forward — already laid down by locationBuild.md ]
 [ … ]
 
-  Square Footage                              ← indent once, BOLD, UNDERLINED                              [MODE A ONLY — omit the whole block in Mode B]
-    Total Square Footage                      ← indent once                     (sq ft in millions)
-    Average Square Footage per Store          ← indent once, BOLD               (sq ft per store)          [= Total Square Footage ÷ Company-Operated EOP Store Count]
+  Square Footage                              ← indent once, block header                                  [MODE A ONLY — omit the whole block in Mode B]
+    Total Square Footage                                                        (sq ft in millions)
+    Average Square Footage per Store          ← BOLD                            (sq ft per store)          [= Total Square Footage ÷ Company-Operated EOP Store Count]
 
-  Store Economics                             ← indent once, BOLD, UNDERLINED
-    Company-Operated EOP Store Count          ← indent once                     (locations)                [= location build's Company-Operated EOP Balance, same banner, same column — live reference, never re-entered]
-    Implied Revenue per Store                 ← indent once                     (USD millions per store)   [= In-Store Revenue ÷ Company-Operated EOP Store Count]
-    Implied Average Revenue per Square Foot   ← indent once, BOLD               (USD per sq ft)            [= In-Store Revenue ÷ Total Square Footage]   [MODE A ONLY]
-      YoY %                    ← indent twice, BOLD              (%)                        [historical: derived · projection: DRIVER]
-    In-Store Revenue                          ← indent once, BOLD, TOP SUM BAR  (USD in <scale>)           [= Total Square Footage × Revenue per Square Foot]
-    Memo: rev/store cross-check               ← indent once, italic             (USD millions per store)   [= Avg Sq Ft per Store × Rev per Sq Ft − Rev per Store; must = 0]   [MODE A ONLY]
+  Store Economics                             ← indent once, block header
+    Company-Operated EOP Store Count                                            (locations)                [= location build's Company-Operated EOP Balance, same banner, same column — live reference, never re-entered]
+    Implied Revenue per Store                                                   (USD millions per store)   [= In-Store Revenue ÷ Company-Operated EOP Store Count]
+    Implied Average Revenue per Square Foot   ← BOLD                            (USD per sq ft)            [= In-Store Revenue ÷ Total Square Footage]   [MODE A ONLY]
+      YoY %                    ← BOLD                            (%)                        [historical: derived · projection: DRIVER]
+    In-Store Revenue                          ← BOLD, SUM BAR                   (USD in <scale>)           [= Total Square Footage × Revenue per Square Foot]
+    Memo: rev/store cross-check               ← italic                          (USD millions per store)   [= Avg Sq Ft per Store × Rev per Sq Ft − Rev per Store; must = 0]   [MODE A ONLY]
 
-  <Stream Name>                               ← indent once, BOLD, UNDERLINED  (block header = the stream's name)
-    <the issuer's caption>                    ← indent once                     (% of net sales)           [percentage-derived stream only (§3.2): deepKPI INPUT in history; dash forward]
-    Revenue from <Stream Name>                ← indent once                     (USD in millions)
-      YoY %                    ← indent twice                    (%)                        [historical: derived · projection: DRIVER]
+  <Stream Name>                               ← indent once, block header = the stream's name
+    <the issuer's caption>                                                      (% of net sales)           [percentage-derived stream only (§3.2): deepKPI INPUT in history; dash forward]
+    Revenue from <Stream Name>                                                  (USD in millions)
+      YoY %                                                      (%)                        [historical: derived · projection: DRIVER]
 
   <Stream Name 2>                             ← one block per stream, same shape
     Revenue from <Stream Name 2>
       YoY %
 
-  Consolidated Revenue                        ← indent once, BOLD, UNDERLINED
-    In-Store Revenue                          ← indent once                     (USD in <scale>)           [= §2 In-Store Revenue]
-    Revenue from <Stream>                     ← indent once                     (USD in <scale>)           [= that stream's row, same label; one row per stream inside net sales]
-    Net Sales                                 ← indent once, BOLD, TOP SUM BAR  (USD in <scale>)           [= In-Store Revenue + Σ streams inside net sales]   [ONLY when the issuer reports a separate revenue face line]
-    Net Sales (reported)                      ← indent once                     (USD in <scale>)           [deepKPI input — pale-green, hyperlinked, visible; historical only; the §2.1 residual reads it]   [ONLY with Net Sales]
-    Revenue from <Stream>                     ← indent once                     (USD in <scale>)           [= that stream's row, same label; one row per face-line stream]
-    Total Revenue                             ← indent once, BOLD, TOP SUM BAR  (USD in <scale>)           [= Net Sales + Σ face-line streams; or In-Store Revenue + Σ streams when no Net Sales row]
-    Total Revenue (reported)                  ← indent once                     (USD in <scale>)           [deepKPI input — pale-green, hyperlinked, visible; historical only; the §2.1 residual reads it]
-    Memo: Total − Reported (must = 0)         ← indent once, italic             (USD in <scale>)           [wiring check; historical only]
+  Consolidated Revenue                        ← indent once, block header
+    In-Store Revenue                                                            (USD in <scale>)           [= §2 In-Store Revenue]
+    Revenue from <Stream>                                                       (USD in <scale>)           [= that stream's row, same label; one row per stream inside net sales]
+    Net Sales                                 ← BOLD, SUM BAR                   (USD in <scale>)           [= In-Store Revenue + Σ streams inside net sales]   [ONLY when the issuer reports a separate revenue face line]
+    Net Sales (reported)                                                        (USD in <scale>)           [deepKPI input — pale-green, hyperlinked, visible; historical only; the §2.1 residual reads it]   [ONLY with Net Sales]
+    Revenue from <Stream>                                                       (USD in <scale>)           [= that stream's row, same label; one row per face-line stream]
+    Total Revenue                             ← BOLD, SUM BAR                   (USD in <scale>)           [= Net Sales + Σ face-line streams; or In-Store Revenue + Σ streams when no Net Sales row]
+    Total Revenue (reported)                                                    (USD in <scale>)           [deepKPI input — pale-green, hyperlinked, visible; historical only; the §2.1 residual reads it]
+    Memo: Total − Reported (must = 0)         ← italic                          (USD in <scale>)           [wiring check; historical only]
 ```
 
 **In Mode B**, the `Square Footage` block is omitted entirely and the
@@ -300,15 +278,15 @@ tag. Block headers carry no tag.
 cross-check memo:
 
 ```
-  Store Economics                             ← indent once, BOLD, UNDERLINED
-    Company-Operated EOP Store Count          ← indent once                     (locations)                [= location build's Company-Operated EOP Balance, same banner, same column — live reference, never re-entered]
-    Implied Revenue per Store                 ← indent once, BOLD               (USD millions per store)   [= In-Store Revenue ÷ Company-Operated EOP Store Count]
-      YoY %                    ← indent twice, BOLD              (%)                        [historical: derived · projection: DRIVER]
-    In-Store Revenue                          ← indent once, BOLD, TOP SUM BAR  (USD in <scale>)           [= Revenue per Store × Company-Operated EOP Store Count]
+  Store Economics                             ← indent once, block header
+    Company-Operated EOP Store Count                                            (locations)                [= location build's Company-Operated EOP Balance, same banner, same column — live reference, never re-entered]
+    Implied Revenue per Store                 ← BOLD                            (USD millions per store)   [= In-Store Revenue ÷ Company-Operated EOP Store Count]
+      YoY %                    ← BOLD                            (%)                        [historical: derived · projection: DRIVER]
+    In-Store Revenue                          ← BOLD, SUM BAR                   (USD in <scale>)           [= Revenue per Store × Company-Operated EOP Store Count]
 ```
 
 Note the promotion: in Mode A, `Implied Revenue per Store` is a **diagnostic**
-(plain weight, no `YoY %` row of its own) and
+(not bold, no `YoY %` row of its own) and
 `Implied Average Revenue per Square Foot` is the **driver base** (bold, carries
 the `YoY %` row). In Mode B, `Implied Revenue per Store` **becomes**
 the driver base and takes the bold and the `YoY %` row.
@@ -421,7 +399,7 @@ just the newest — a series can be clean at one end and corrupt at the other.
 (a) the **segment- or banner-level** square-footage series (they are often clean
 when the consolidated roll-up is not); (b) the **average square footage per store**
 family, which yields total square footage by multiplication; (c) the **10-K**
-store-count-and-square-footage table directly, styled as a 10-K override input.
+store-count-and-square-footage table directly, laid as a 10-K override input.
 Mode B is reached only when all three fail.
 
 **This test is the reason `Average Square Footage per Store` is a visible row in
@@ -493,7 +471,7 @@ reported one and note any gap.
 
 **Row order does not change with the path.** `Total Square Footage` sits above
 `Average Square Footage per Store` in both, exactly as the layout specifies; only
-the styling of the two cells swaps.
+the kinds of the two cells swap.
 
 ### 1.2 — Layout and formula (cell-by-cell)
 
@@ -647,7 +625,7 @@ an average denominator; see §2.4.
   Restaurant Count` and the cost builds' `Company-Operated EOP location count`.
 - The base (leftmost) historical column has no prior year, so its
   `YoY %` cell is **blank (dash)** — not zero.
-- `In-Store Revenue` carries the **top sum bar** (thin top border) and bold, per
+- `In-Store Revenue` carries the **sum bar** and bold, per
   the layout: it is the output of the block above it.
 - The `Memo: rev/store cross-check` row is a **true check only under Path 1**
   (where total square footage and in-store revenue are independently sourced).
@@ -698,8 +676,7 @@ in the build — it is a diagnostic, not a line item.
 - [ ] Mode A: the implied revenue per square foot was compared to any reported
       sales-per-square-foot series, with the result and its direction recorded in
       `BUILD_LOG.md` (§2.4).
-- [ ] After recalculation (LibreOffice / the xlsx skill's `recalc.py`), there are
-      **zero formula errors**.
+- [ ] `render_model` returns empty `cell_errors` (**zero formula errors**).
 
 ---
 
@@ -819,15 +796,15 @@ buried.
 
 | Row (plain Col C label) | Lays when | Units (Col D) | Cell formula | Comment on Col C |
 |---|---|---|---|---|
-| `<Stream Name>` *(block header — indent once, bold, underlined; the stream's name as the issuer captions it)* | | — | — | — |
-| `<the issuer's caption>` *(indent once; a percentage-derived stream only, §3.2; above the value row)* | DATA_DEPENDENT | `(% of net sales)` or `(% of total revenue)`, on the base the issuer states | historicals: deepKPI **input** (green, hyperlinked), the issuer's disclosed share; projection: dash — the stream projects through its `YoY %` driver below | *(no comment — input row; the hyperlink is the provenance)* |
-| `Revenue from <Stream Name>` *(value row — indent once; the block header above it is the bare stream name)* | | `(USD in <scale>)` | historicals: deepKPI **input** (or the §3.3 residual formula, or for a derived channel `= <the issuer's caption, this col> × <Net Sales (reported) or Total Revenue (reported), this col>` on the base the issuer states); projection: `= <prior col> × (1 + <YoY %>)` — the residual block instead: `= <Other Revenue — % of modeled revenue, this col> × (<In-Store Revenue, this col> + SUM(<named stream rows>, this col))` | `"<Reported \| derived \| residual> non-store revenue. Projection compounds prior × (1 + p/p)."` |
-| `YoY %` *(indent twice; named streams only)* | DATA_DEPENDENT | `(%)` | historicals: `= <this col> ÷ <prior col> − 1`; **projection: DRIVER** — red font + dashed border, seeded per **Projections** (the default seed: guided, else the latest change, then flat) | `"Stream growth, period over period. Projection: driver seeded at the guided growth where the issuer gives one, else the latest change, then flat."` |
-| `Other Revenue — % of modeled revenue` *(indent twice; the residual block only, in place of its `YoY %`; visible)* | DATA_DEPENDENT | `(% of modeled revenue)` | historicals: `= <Other Revenue, this col> ÷ (<In-Store Revenue, this col> + SUM(<named stream rows>, this col))`; **projection: DRIVER** — red font + dashed border, default seed (guided, else the latest year, then flat) | `"The residual's share of the revenue the build models (in-store revenue + named streams). Historical: the fit diagnostic — low single digits expected. Projection: driver, guided or else the latest year, then flat."` |
+| `<Stream Name>` *(block header — indent once; the stream's name as the issuer captions it)* | | — | — | — |
+| `<the issuer's caption>` *(a percentage-derived stream only, §3.2; above the value row)* | DATA_DEPENDENT | `(% of net sales)` or `(% of total revenue)`, on the base the issuer states | historicals: deepKPI **input** (green, hyperlinked), the issuer's disclosed share; projection: dash — the stream projects through its `YoY %` driver below | *(no comment — input row; the hyperlink is the provenance)* |
+| `Revenue from <Stream Name>` *(value row; the block header above it is the bare stream name)* | | `(USD in <scale>)` | historicals: deepKPI **input** (or the §3.3 residual formula, or for a derived channel `= <the issuer's caption, this col> × <Net Sales (reported) or Total Revenue (reported), this col>` on the base the issuer states); projection: `= <prior col> × (1 + <YoY %>)` — the residual block instead: `= <Other Revenue — % of modeled revenue, this col> × (<In-Store Revenue, this col> + SUM(<named stream rows>, this col))` | `"<Reported \| derived \| residual> non-store revenue. Projection compounds prior × (1 + p/p)."` |
+| `YoY %` *(named streams only)* | DATA_DEPENDENT | `(%)` | historicals: `= <this col> ÷ <prior col> − 1`; **projection: DRIVER** — red font + dashed border, seeded per **Projections** (the default seed: guided, else the latest change, then flat) | `"Stream growth, period over period. Projection: driver seeded at the guided growth where the issuer gives one, else the latest change, then flat."` |
+| `Other Revenue — % of modeled revenue` *(italic; the residual block only, in place of its `YoY %`; visible)* | DATA_DEPENDENT | `(% of modeled revenue)` | historicals: `= <Other Revenue, this col> ÷ (<In-Store Revenue, this col> + SUM(<named stream rows>, this col))`; **projection: DRIVER** — red font + dashed border, default seed (guided, else the latest year, then flat) | `"The residual's share of the revenue the build models (in-store revenue + named streams). Historical: the fit diagnostic — low single digits expected. Projection: driver, guided or else the latest year, then flat."` |
 
 - Name each block header after the stream as the issuer reports it (`Online`,
   `Wholesale`, `Licensing`, `Franchise`, `Membership Fees`) — spelled out,
-  dash-separated qualifiers, per the styling rules — and label its value row
+  dash-separated qualifiers — and label its value row
   `Revenue from <that name>`, the same label §4 uses when it restates the row. The
   residual block is headed `Other` with the value row `Other Revenue`.
 - **Classify each stream by the income statement** — inside the issuer's net
@@ -879,7 +856,7 @@ total revenue.
 `Net Sales` is laid only when the income statement shows a merchandise line
 **and** at least one separate revenue line (§3.4); for a single-revenue-line
 issuer it is omitted and `Total Revenue` is the reported net sales line. Both
-totals are **live sum formulas in both halves** of the model, carrying the top
+totals are **live sum formulas in both halves** of the model, carrying the
 sum bar — exactly as the layout specifies. The **anchor** to reality is
 enforced by construction (§3.3 designates a residual line). `Memo: Total −
 Reported (must = 0)` beneath each total is a **wiring** check: because a residual
@@ -902,13 +879,13 @@ method, §2.4's cross-check under the residual method).
 
 | Row (plain Col C label) | Lays when | Units (Col D) | Cell formula | Comment on Col C |
 |---|---|---|---|---|
-| `Consolidated Revenue` *(block header — indent once, bold, underlined)* | | — | — | — |
+| `Consolidated Revenue` *(block header — indent once)* | | — | — | — |
 | `In-Store Revenue` | | `(USD in <scale>)` | `= <§2 In-Store Revenue, same column>` | `"Restated from Store Economics."` |
 | `Revenue from <Stream>` *(one per stream inside net sales)* | | `(USD in <scale>)` | `= <that stream's value row, same column>` — same label as that row | `"Restated from the stream block. Inside the issuer's net sales line."` — one row per such stream, same order as §3 |
-| `Net Sales` *(bold, top sum bar; only when a separate face line exists)* | DATA_DEPENDENT | `(USD in <scale>)` | `= <In-Store Revenue> + SUM(<stream rows inside net sales>)` | `"Net sales = in-store + streams inside the issuer's net sales line (<caption>). Sum formula in both halves; the cost build strikes cost of sales against this row."` |
+| `Net Sales` *(bold, sum bar; only when a separate face line exists)* | DATA_DEPENDENT | `(USD in <scale>)` | `= <In-Store Revenue> + SUM(<stream rows inside net sales>)` | `"Net sales = in-store + streams inside the issuer's net sales line (<caption>). Sum formula in both halves; the cost build strikes cost of sales against this row."` |
 | `Net Sales (reported)` *(input row; only with `Net Sales`)* | HAS_NET_SALES_ROW | `(USD in <scale>)` | deepKPI **input** (pale-green, hyperlinked, visible), historical columns only; **blank in projections** | `"Reported net sales — the historical anchor for the in-store residual."` |
 | `Revenue from <Stream>` *(one per face-line stream)* | | `(USD in <scale>)` | `= <that stream's value row, same column>` — same label as that row | `"Restated from the stream block. Reported as its own face line."` — one row per such stream |
-| `Total Revenue` *(bold, top sum bar)* | | `(USD in <scale>)` | `= <Net Sales> + SUM(<face-line stream rows>)`; with no `Net Sales` row: `= <In-Store Revenue> + SUM(<stream rows>)` | `"Total revenue = net sales + face-line streams (or in-store + all streams). Sum formula in both halves."` |
+| `Total Revenue` *(bold, sum bar)* | | `(USD in <scale>)` | `= <Net Sales> + SUM(<face-line stream rows>)`; with no `Net Sales` row: `= <In-Store Revenue> + SUM(<stream rows>)` | `"Total revenue = net sales + face-line streams (or in-store + all streams). Sum formula in both halves."` |
 | `Total Revenue (reported)` *(input row)* | | `(USD in <scale>)` | deepKPI **input** (pale-green, hyperlinked, visible), historical columns only; **blank in projections** | `"Reported total revenue — the historical anchor."` |
 | `Memo: Total − Reported (must = 0)` *(italic)* | | `(USD in <scale>)` | `= <Total Revenue> − <Total Revenue (reported)>`, historical columns only | `"Wiring check: must equal 0 every historical period (zero by construction with a residual; a non-zero means a wrong reference, sign or column)."` |
 
@@ -923,28 +900,23 @@ method, §2.4's cross-check under the residual method).
       re-entered.
 - [ ] The stream rows listed here are **exactly** the streams built in §3 — none
       missing, none invented.
-- [ ] `Total Revenue` is a live `SUM` formula with a top sum bar in **every**
+- [ ] `Total Revenue` is a live `SUM` formula with a sum bar in **every**
       column, historical and projected; `Net Sales` likewise, and it is laid
       **iff** the issuer reports a separate revenue face line, with each stream
       placed above or below it per its §3.4 classification.
 - [ ] `Memo: Total − Reported (must = 0)` evaluates to **0** in **every**
-      historical column after recalculation (the wiring check).
+      historical column of the rendered `values` (the wiring check).
 - [ ] Under the direct method, the residual block's `Other Revenue — % of modeled revenue`
       row is laid, visible, and its historical cells read **low single digits** — or the cause is identified and stated in the row's comment; under
       the residual method, §2.4's cross-check was run and recorded in `BUILD_LOG.md`.
 - [ ] The reported anchor row(s) and the check memo are **blank (dash)** in every
       projection column, and the reported-vs-assembled basis is noted in a comment.
-- [ ] **Indentation across the whole build is real cell indent**, not padding:
-      every Col C label satisfies `value == value.lstrip()`, and each row's level
-      is carried by `Alignment(indent=n)` per the indent mapping in
-      **Conventions**. Sweep the sheet programmatically before delivering —
+- [ ] **No Col C label begins with a space**, and every **block header**
+      (`Square Footage`, `Store Economics`, each stream
+      name, `Consolidated Revenue`) states indent level 1.
+      The render reports a padded label as an `indent` finding —
       a single padded label is a defect.
-- [ ] Applying the indent **preserved** each cell's existing `horizontal` /
-      `vertical` alignment (no bare `Alignment(indent=n)` that wipes the rest).
-- [ ] Every **block header** (`Square Footage`, `Store Economics`, each stream
-      name, `Consolidated Revenue`) sits at the **same indent level** as its own
-      line items, distinguished by **bold + underline** only.
-- [ ] After recalculation there are **zero formula errors** anywhere in the build.
+- [ ] `render_model` returns empty `cell_errors`: **zero formula errors** anywhere in the build.
 
 ---
 
@@ -1116,7 +1088,7 @@ For reference, TJX revenue per store runs ≈**$11.6M** at FY2025 ($60,372M ÷ 5
 
 ## Projections (forecast years)
 
-After the **historical** build above (§1 – §6) is laid down, recalculated and
+After the **historical** build above (§1 – §6) is laid down, rendered and
 footed (the §4 `Total − Reported (must = 0)` check passes in every historical
 column), **extend the entire build into the projection window** before the
 downstream handoff (§7). The projection window is the **five fiscal years after
@@ -1138,20 +1110,19 @@ small, enumerable set of **drivers** are entered as forward assumptions:
 That is the complete list. **Any other typed value in a projection column is a
 bug.**
 
-### Driver styling (applies to every projection driver)
+### Driver cells (applies to every projection driver)
 
-- **Font color red** — the "estimated / external values"
-  convention in `../../../../_common/revelata-excel-styling-rules.md`.
-- **Dashed box border on all four sides** of the cell (e.g. openpyxl
-  `Side(border_style="dashed")` on `left`, `right`, `top`, `bottom`).
+Every projection driver is laid as a `driver` cell (`../../../render-tool.md`), which the
+renderer shows as a forward assumption:
+
+- **Red, in a dashed box** — the convention for estimated / external values.
 - **No pale-green fill and no hyperlink** — projection drivers are assumptions,
   not deepKPI-sourced actuals.
-- **Exception to the "formulas are black" rule.** A projection driver keeps the
-  red font + dashed border **even though its default value is a live formula** (the
-  seeding formula below). The red/dashed treatment marks it as the intended
-  override point; every **non-driver** projection cell keeps standard formula
-  styling — black font, no fill, no dashed border — identical to its historical
-  styling, just dragged one column right.
+- **Exception to the "formulas are black" rule.** A projection driver is a `driver`
+  cell **even though its default value is a live formula** (the seeding formula
+  below). The red/dashed look marks it as the intended override point; every
+  **non-driver** projection cell is an ordinary black formula cell, the same kind as
+  its historical cell, dragged one column right.
 
 ### Driver value methodology (the default seeds)
 
@@ -1189,7 +1160,7 @@ Three seed rules, applied by driver **type**:
   Say so in the cell comment.
 
 The modeler may type a specific assumption over any driver cell; the red/dashed
-styling flags exactly which cells are meant to be overwritten.
+look flags exactly which cells are meant to be overwritten.
 
 ### Part 1 — Square Footage (§1; Mode A only)
 
@@ -1289,7 +1260,7 @@ Cell by cell:
   types enumerated above.
 - **Driver seeding.** Rate drivers: `N+1` = the default seed (the guided value where the guidance table names it, else the latest clean historical year), `N+2 … N+5 = N+1`. Stream drivers and the residual's ratio driver: the
   same rule. The level driver: flat at the `N` actual.
-- **Recalculate** (LibreOffice / the xlsx skill's `recalc.py`) → **zero formula
+- **Render** (`render_model`) → `cell_errors` empty: **zero formula
   errors**, and **no circular references**.
 - **Continuity at the boundary.** `N+1` per-unit figure compounds off `N`'s value;
   `N+1` `Total Square Footage` = `N+1` projected stores × the average-footprint
@@ -1311,10 +1282,10 @@ Cell by cell:
 
 ## Section 7 — Downstream handoff
 
-After the build is laid down, recalculated and footed:
+After the build is laid down, rendered and footed:
 
-- Confirm **zero formula errors** and **no circular references** (LibreOffice /
-  `recalc.py`).
+- Confirm **zero formula errors** and **no circular references** (`cell_errors`
+  is empty).
 - Confirm the **foot**: `Memo: Total − Reported (must = 0)` equals **0** in every
   historical column, and `Total Revenue` is the assembled sum in every projection
   column.
@@ -1382,7 +1353,7 @@ roll-forward and all non-revenue sections are owned by their respective skills.*
 ## Dependencies — rows this build references but does not lay
 
 Per `../../../SKILL.md` Step 4.2: this build may report a row as missing upstream only if it is
-listed here, its condition evaluates true, and no row in the owner's module matches it.
+listed here, its condition evaluates true, and no row in the owner's stage output matches it.
 Condition false means the fallback, not a finding.
 
 | Row (as referenced here) | Owner | Exists when | Fallback when the condition is false |

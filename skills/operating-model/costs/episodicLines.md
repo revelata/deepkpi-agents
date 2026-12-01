@@ -145,6 +145,6 @@ never at both.
 - It does not reclassify a line the issuer reports inside the operating block to below
   the line, or the reverse; the line set is decided by the build's own sections.
 
-In the renderer, a zero or formula seed is written with `drivers_fixed()` and the
-run-rate with `drivers_runrate()` (`scripts/framework.py`); the default seed stays
-`drivers()`.
+On the row, a zero or formula seed is written with the `fixed` projection rule and the
+run-rate with the `runrate` rule (`projrule`, `../render-tool.md`); the default seed stays
+the `latest` rule.

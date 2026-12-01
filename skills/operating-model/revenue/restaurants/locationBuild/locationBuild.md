@@ -6,14 +6,13 @@ description: >
   (`revenue/restaurants/restaurants.md`) BEFORE it routes to a revenue sub-build,
   whenever the shared KPI inventory contains a **total location count** KPI for
   the company. Receives the resolved `company_id`, official company name,
-  workbook path, and the shared KPI inventory; lays out a per-concept restaurant
+  the build directory, and the shared KPI inventory; lays out a per-concept restaurant
   unit roll-forward (Locations, Openings, Closures) beneath the `REVENUE`
   ALL-CAPS header — one block per restaurant concept / brand for multi-brand
   parents, plus a consolidated Total block. Pulls series via `search_kpis`
-  against the shared inventory; format per
-  ../../../../_common/revelata-excel-styling-rules.md (one row per series, derived
-  cells as live formulas) EXCEPT for time scope and column ordering, which this
-  build overrides (see §1, "Time scope and column ordering"). Produces the unit
+  against the shared inventory; composes rows for `render_model` (one row per
+  series, derived cells as live formulas); time scope and column ordering are set
+  in §1 ("Time scope and column ordering"). Produces the unit
   counts that any downstream revenue sub-build (`comparableStoresBuild/`,
   `comparableSalesGrowthBuild/`, `revenuePerRestaurantBuild/`, `other/`) can
   reference.
@@ -31,24 +30,22 @@ whichever revenue sub-build runs next — `comparableStoresBuild/`,
 reference these unit counts.
 
 **Inputs expected from the router:** resolved `company_id`, official company
-name, the path to the scaffold workbook, the **shared KPI inventory** from the
-orchestrator, and the router's note that a **total location count KPI is
+name, the build directory (`model.json` and the stage outputs), the **shared KPI
+inventory** from the orchestrator, and the router's note that a **total location count KPI is
 present** in the inventory.
 
 **Data source:** deepKPI only — see `../../../../_common/data-source-rules.md`. On
 failure, follow `../../../../_common/connection-failure.md`.
 
-**Formatting:** follow `../../../../_common/revelata-excel-styling-rules.md` and
-`../../../../_common/revelata-excel-units-and-scale.md` (see §2.7) and build with the **xlsx** skill. All conventions there apply here — one row per
-distinct series, deepKPI-sourced values as pale-green hyperlinked input cells,
-and **every** total / derived cell as a live `=` formula (never a hardcoded
-number) — **except** for the **time scope** and **column ordering**, which this
-build overrides per §1 below.
+**Rows and rendering:** this build composes rows for `render_model`
+(`../../../render-tool.md`), and the server styles the sheet per
+`../../../../_common/revelata-excel-styling-rules.md`. Units and tags follow
+`../../../../_common/revelata-excel-units-and-scale.md` (see §2.7). The rows follow
+these rules: one row per distinct series, deepKPI-sourced values as pale-green
+hyperlinked input cells, and **every** total / derived cell as a live `=` formula (never
+a hardcoded number). The **time scope** and **column ordering** are set in §1 below.
 
-## Section 1 — Time scope and column ordering (overrides the common styling rules)
-
-These rules **override** the corresponding conventions in
-`../../../../_common/revelata-excel-styling-rules.md` for this build:
+## Section 1 — Time scope and column ordering
 
 - **Time scope — historical window = last 4 fiscal years.** Limit the historical
   columns to the **four most recent fiscal years** for which deepKPI has data
@@ -92,8 +89,8 @@ For **each concept**, lay out a Company-Operated roll and (only if the concept i
 franchised) a Franchised roll:
 
 ```
-<Concept>                                                      [concept header: bold + underlined, indent 0]
-  Company-Operated                                             [ownership header: bold + underlined, indent 1]
+<Concept>                                                      [concept header: indent 0]
+  Company-Operated                                             [ownership header: indent 1]
     BOP Balance                                   (locations)  [FORMULA = prior FY EOP Balance; blank (dash) in the base year]
     Company Openings — <Geography>                (locations)  [deepKPI INPUT; one row per geography the filing reports, in its captions — ONLY where it splits company openings — §2.3]
     Company Openings — <Geography 2>              (locations)  [deepKPI INPUT; same condition]
@@ -101,7 +98,7 @@ franchised) a Franchised roll:
     Company Closures — <Geography>                (locations)  [deepKPI / 10-K INPUT; entered NEGATIVE; one row per geography the filing reports — ONLY where it splits company closures — §2.3]
     Company Closures — <Geography 2>              (locations)  [deepKPI / 10-K INPUT; same condition]
     Company Closures                              (locations)  [deepKPI / 10-K INPUT, entered NEGATIVE, where the issuer discloses company closures; FORMULA = SUM(geography rows) where split; where closures are not disclosed the row is `Company Net Closures (implied)` — §2.5]
-    Program Closures — <Program> — % of <base>    (% of <base>)  [ONLY where the filing states the program as a share of a base — §3.1; the share, a red INPUT hyperlinked to the 10-K in the year the program enters; dash elsewhere; sits directly above the count row]
+    Program Closures — <Program> — % of <base>    (% of <base>)  [ONLY where the filing states the program as a share of a base — §3.1; the share, a red DRIVER hyperlinked to the 10-K in the year the program enters; dash elsewhere; sits directly above the count row]
     Program Closures — <Program>                  (locations)  [ONLY where the filing discloses a closure program on this roll — §3.1; always a count; entered NEGATIVE; 10-K INPUT in history where the issuer states the year's program closures (an "of which" within Company Closures, outside the identity); forward a red driver hyperlinked to the 10-K for a program stated as a count, or FORMULA = −ROUND(<share> × <base row, year N>, 0) for one stated as a share; dash elsewhere]
     Closures — % of Company BOP Balance           (% of Company BOP Balance)  [FORMULA = Company Closures ÷ BOP Balance; blank (dash) in the base year; projection driver — §3.1; italic]
     Net Franchise Transfers                       (locations)  [deepKPI / 10-K INPUT; signed, + = units the company fleet gains from franchisees; ONLY where the issuer discloses transfers — §2.5]
@@ -109,7 +106,7 @@ franchised) a Franchised roll:
     Company EOP — <Geography>                     (locations)  [deepKPI INPUT; one row per reported geography — ONLY where the filing splits the company count — §2.3]
     Company EOP — <Geography 2>                   (locations)  [deepKPI INPUT; same condition]
     EOP Balance                                   (locations)  [deepKPI INPUT — reported period-end count, or FORMULA = SUM(geography EOP rows) where split; bold, SUM-BAR]
-  Franchised                                                   [ownership header: bold + underlined, indent 1; OMIT entirely if the concept has no franchise ops]
+  Franchised                                                   [ownership header: indent 1; OMIT entirely if the concept has no franchise ops]
     BOP Balance                                   (locations)  [FORMULA = prior FY Franchised EOP Balance]
     Franchise Openings — <Geography>              (locations)  [deepKPI INPUT; one row per geography the filing reports, in its captions — ONLY where it splits franchise openings — §2.3]
     Franchise Openings — <Geography 2>            (locations)  [deepKPI INPUT; same condition]
@@ -150,7 +147,7 @@ company roll and an implied row on the franchised roll.
 Then a consolidated total:
 
 ```
-Total — all concepts                                           [bold + underlined sub-header]
+Total — all concepts                                           [sub-header]
   Company-Operated EOP Balance                    (locations)  [FORMULA = sum of each concept's Company EOP]
   Franchised EOP Balance                          (locations)  [FORMULA = sum of each concept's Franchised EOP]
   Total System EOP Balance                        (locations)  [FORMULA = Company + Franchised; bold, SUM-BAR]
@@ -166,7 +163,7 @@ Total — all concepts                                           [bold + underli
 | `Company Openings` | | `(locations)` | deepKPI input where reported as one line; `= SUM(geography rows)` where split (§2.3) |
 | `Company Closures — <Geography>` | DATA_DEPENDENT | `(locations)` | one row per geography the issuer reports, where it splits company closures; `Company Closures` is then their sum (§2.3) |
 | `Company Closures` / `Company Net Closures (implied)` | | `(locations)` | entered negative. Input (deepKPI / 10-K) where the issuer discloses company closures, `= SUM(geography rows)` where split; else the implied formula `= EOP − BOP − Company Openings − Net Franchise Transfers` (§2.5). Forward `= ROUND(rate × BOP, 0)` (§3.1) |
-| `Program Closures — <Program> — % of <base>` | DATA_DEPENDENT | `(% of <base>)` — `<base>` the issuer's words for its base (`U.S. restaurants`, `the fleet`) | where the filing states the program's size as a share of a base (§3.1): the share, a red input hyperlinked to the 10-K, in the year the program enters only; dash elsewhere. Directly above the count row. Its comment quotes the statement, names the row the share is applied to and, where the issuer's base spans both rolls, says the split is pro rata |
+| `Program Closures — <Program> — % of <base>` | DATA_DEPENDENT | `(% of <base>)` — `<base>` the issuer's words for its base (`U.S. restaurants`, `the fleet`) | where the filing states the program's size as a share of a base (§3.1): the share, a red driver hyperlinked to the 10-K, in the year the program enters only; dash elsewhere. Directly above the count row. Its comment quotes the statement, names the row the share is applied to and, where the issuer's base spans both rolls, says the split is pro rata |
 | `Program Closures — <Program>` | DATA_DEPENDENT | `(locations)` | where the filing discloses a closure program on this roll (§3.1), named as the issuer names it: the program's closures by year, negative, always a count. 10-K input in the historical years the issuer states a figure for (an "of which" within the closures row, outside the identity). Forward, for a program stated as a count: a red driver hyperlinked to the 10-K in each projection year the program covers; for one stated as a share: `= −ROUND(<share row, this col> × <base row, year N>, 0)` in the year the program enters, the base row per §3.1's test; dash elsewhere. One row per roll the program covers |
 | `Closures — % of Company BOP Balance` | | `(% of Company BOP Balance)` | `= Company Closures ÷ BOP Balance`; red driver forward |
 | `Net Franchise Transfers` | DATA_DEPENDENT | `(locations)` | where the issuer discloses transfers. Company roll: signed input, + = units gained from franchisees; franchised roll: `= −<company roll cell, same concept, same column>` (§2.2). Forward: driver on the company roll, default 0; the franchised cell stays the formula |
@@ -200,7 +197,9 @@ Build the rows so this holds as live formulas:
 - **Openings** rows are **deepKPI input flows** for the fiscal year (whole-unit counts).
 - **Closures** rows (`Company Closures`, `Franchise Closures`) are the issuer's reported
   closures for that roll's fleet, **entered negative** so the flow rows add up (put a
-  cell comment on each closures row stating the sign convention), sourced per §2.5
+  cell comment on each closures row stating the sign convention; a count deepKPI
+  gives as a positive number stays an ordinary deepKPI input, entered negative, and
+  the sign never makes the cell a 10-K override), sourced per §2.5
   for that roll alone: the company roll from the company-operated closures series or
   the 10-K table's company column, the franchised roll from the franchised series or
   column, never one from the other and never either from a system-wide series. Where a
@@ -245,8 +244,8 @@ Build the rows so this holds as live formulas:
   roll with a geography split) a formula `= SUM(geography EOP rows)`. Because `Other`
   (or the implied closures row) absorbs the residual, every roll **foots exactly**.
 - Every non-input cell (BOP, the implied closures row, the franchised transfers cell,
-  Other, EOP subtotals, Total block) is a live `=` formula — never a hardcoded number. After building, **recalculate** (LibreOffice /
-  the xlsx skill's `recalc.py`) and confirm **zero formula errors**, then confirm
+  Other, EOP subtotals, Total block) is a live `=` formula — never a hardcoded number. After building, call
+  `render_model` and confirm `cell_errors` is empty (**zero formula errors**), then confirm
   the **Total System EOP** ties to the filing.
 
 ### 2.3 — Geography — only when reported, and as the issuer reports it
@@ -332,12 +331,12 @@ Follow these steps in order; they reproduce the same structure for any restauran
    the series trend and against the 10-K "Restaurant Unit Activity" table. **Reject
    obvious artifacts** — order-of-magnitude scaling (e.g. a 480 reported as 480000),
    impossible jumps, or a year-end below a mid-year quarter — and instead take that
-   cell from the 10-K table (mark it; see styling).
+   cell from the 10-K table (a 10-K override cell; §2.7).
 5. **Build the rolls and the Total block, then reconcile.** Confirm, for every year,
    `Company EOP + Franchise EOP = System total` and that the System total matches the
    filing's total restaurant count. Confirm each ownership roll foots and that its
-   `Other`, where laid, is at or near zero. Recalculate and confirm zero formula
-   errors before delivering.
+   `Other`, where laid, is at or near zero. Call `render_model` and confirm
+   `cell_errors` is empty (zero formula errors) before delivering.
 
 ### 2.5 — Sourcing openings, closures and transfers — deepKPI series first, then the 10-K tables (do this for every issuer)
 
@@ -436,8 +435,8 @@ closures (`"Restaurants closed during period"`), and confirm the two transfer ce
 net to zero. Then confirm each roll foots (`BOP + Openings + Closures + Transfers +
 Other = EOP`) and that **Other**, where laid, is at or near zero.
 
-**Provenance & styling for 10-K-sourced flows.** When an openings, closures or
-transfers value comes from a 10-K table rather than a deepKPI series, style the cell
+**Provenance for 10-K-sourced flows.** When an openings, closures or
+transfers value comes from a 10-K table rather than a deepKPI series, lay the cell
 as a **10-K-sourced input** (gold fill, dark-blue hyperlinked value linked to **that
 fiscal year's** 10-K filing URL) and attach a cell comment like *"Source: FY20XX
 10-K, Item 1, Company/Franchise Development openings table"* or *"… MD&A restaurant
@@ -488,19 +487,17 @@ FY2024 (11 vs. filed 57). The openings series and the domestic franchise count s
 were clean. Reconciliation target — **Total System EOP = 697 / 741 / 784 / 816**
 (FY2022–FY2025), with FY2024 (784) and FY2025 (816) matching the 10-K exactly.
 
-### 2.7 — Indentation & styling
+### 2.7 — Header levels, row kinds and cell kinds
 
-- Concept header: `Alignment(indent=0)`, **bold + underlined**. `Company-Operated` /
-  `Franchised`: `Alignment(indent=1)`, **bold + underlined**. Line items (BOP, openings,
-  closures, transfers, `Other`, EOP rows): `Alignment(indent=2)`. Indent is the cell's real indent property —
-  never leading spaces. The line that closes each ownership roll (`EOP Balance`, `Franchised EOP
-  Balance`) and `Total System EOP Balance` are totals: **bold with the SUM-BAR** — a
-  single thin top border across the data columns only, per
-  `../../../../_common/revelata-excel-styling-rules.md`. No bottom border on the row
-  above, never a double line.
+- Concept header: indent level 0. `Company-Operated` /
+  `Franchised` ownership headers: indent level 1. A label never begins with
+  spaces. Levels are counted from this build's outermost header, which is
+  `indent` 1 in the document; only a header row states its level, in its `indent` field,
+  and the renderer sets every other row's from its kind (`../../../render-tool.md`, "Row"). The line that closes each ownership roll (`EOP Balance`, `Franchised EOP
+  Balance`) and `Total System EOP Balance` are totals: **bold with the SUM-BAR**.
 - **deepKPI input** cells: pale-green fill, dark-blue hyperlinked value. **10-K
-  override** cells (used only when the deepKPI series is corrupted): distinct fill
-  (e.g. light gold) + a cell comment citing the 10-K Restaurant Unit Activity table,
+  override** cells (used only when the deepKPI series is corrupted): gold fill,
+  with a cell comment citing the 10-K Restaurant Unit Activity table,
   and a matching Notes line worded as the "Time scope" bullet gives it. **Formula
   cells** (BOP, an implied closures row, the franchised roll's transfers cell, the
   `Other` plug, EOP subtotals, Total block): black font, no fill.
@@ -534,13 +531,14 @@ were clean. Reconciliation target — **Total System EOP = 697 / 741 / 784 / 816
 - **Reading the layout blocks.** Each row's annotation has two columns, left to right:
   the **Col D units tag in parentheses**, written as it goes in the cell, and the note
   in **square brackets**: `[deepKPI INPUT …]` for a pulled value, `[FORMULA …]` for a
-  computed row, plus styling (`bold`, `SUM-BAR`) and where the cell is blank. Concept,
+  computed row, plus any row-kind marker (`bold`, `SUM-BAR`) and where the cell is blank. Concept,
   ownership and Total header lines carry no tag.
 
 ### 2.8 — Pre-delivery checklist (historical roll-forward)
 
 Run this before touching a projection column. Every item is a rule stated above;
-verify with **live formulas in the workbook** (not by eye).
+verify from the latest `render_model` response (`values`, `findings`) and the stage
+output (not by eye).
 
 - [ ] One block per concept in the §2.1 layout, a Franchised roll **only** where the
       concept reports franchised units (§2.4 step 2), and the `Total — all concepts`
@@ -569,7 +567,7 @@ verify with **live formulas in the workbook** (not by eye).
       where reported.
 - [ ] Every openings, closures, transfers and count value came from deepKPI first;
       any cell taken from the 10-K development or restaurant count tables (§2.5)
-      carries the override fill, a cell comment citing the filing table, and a
+      is a 10-K override cell with a cell comment citing the filing table and a
       matching Notes line worded as the "Time scope" bullet gives it.
 - [ ] `Company-Operated EOP Balance + Franchised EOP Balance = Total System EOP Balance`
       in every column, and `Total System EOP Balance` **ties to the filing's** total
@@ -580,18 +578,16 @@ verify with **live formulas in the workbook** (not by eye).
       is a live `= that roll's Closures ÷ BOP Balance` formula tagged `(% of Company BOP
       Balance)` / `(% of Franchised BOP Balance)`; concept, ownership and Total header
       rows carry no tag (§2.7).
-- [ ] Styling per §2.7: concept and ownership headers bold + underlined at their indent; `EOP Balance`, `Franchised
-      EOP Balance` and `Total System EOP Balance` bold with the SUM-BAR across the data
-      columns only — no bottom border on the row above, never a double line, never a
-      border on Col A–D; deepKPI inputs pale-green and hyperlinked; formula cells black
+- [ ] Row and cell kinds per §2.7: concept and ownership headers at their indent level; `EOP Balance`, `Franchised
+      EOP Balance` and `Total System EOP Balance` bold with the SUM-BAR; deepKPI inputs
+      pale-green and hyperlinked; formula cells black
       with no fill; each closures row, the transfers row and the `Other` plug carry
       the comments of §2.7.
-- [ ] After recalculation (LibreOffice / the xlsx skill's `recalc.py`), **zero formula
-      errors**.
+- [ ] `render_model` returns empty `cell_errors` (**zero formula errors**).
 
 ## Section 3 — Projections (forecast years)
 
-After the **historical** roll-forward above is laid down, recalculated, and
+After the **historical** roll-forward above is laid down, rendered, and
 reconciled to the filing's Total System EOP, **extend every roll-forward into the
 projection window** before handing back to the router. The projection window is the
 **five fiscal years after the last historical year** (`N+1 … N+5`) per the **Model
@@ -673,7 +669,7 @@ Franchised roll, across every concept):
   base** (*"5% to 6% of our total restaurants in the United States"*) is a
   cumulative total whose count the issuer gives as a fraction, not an annual rate.
   Its share is laid in its own row directly above the count row, `Program Closures
-  — <Program> — % of <base>`, a red input hyperlinked to the 10-K in the year the
+  — <Program> — % of <base>`, a red driver hyperlinked to the 10-K in the year the
   program enters (the midpoint of a range) and a dash elsewhere; the count row's
   cell in that year is `= −ROUND(<share, this col> × <base row, year N>, 0)`, and the
   total is then handled as any cumulative total above. The base row is fixed by
@@ -681,22 +677,37 @@ Franchised roll, across every concept):
   for a share of the fleet; the roll's `<EOP — Geography>` row at year `N` for a
   share of a geography; and where the issuer's base spans both fleets (the system,
   or the U.S. system), each roll's own matching row, the same share on each, the
-  comment stating the split is pro rata. The rate row is then
-  the roll's **run-rate without the program**: where the program row carries a
-  value in year `N`, the `N+1` rate is the formula `= (<Closures, N> − <Program
-  Closures, N>) ÷ <BOP Balance, N>` (a share-stated program has no history, so this
-  arises only for a count the issuer reports by year); where the program had not begun by `N`, the ladder
-  above applies unchanged; where it had and the filing states no figure for `N`,
-  year `N` is a program year and the seed references the latest year before the
-  program, as for a sweep. Later years reference `N+1` as always; the program ends
-  on the sheet when its row turns to dashes, and the closures formula reverts to
-  the rate by itself. The driver cell's comment carries the arithmetic (*"FY20XX
-  10-K: about 150 planned, 64 completed, 86 remaining over two years"*); the share
-  row's comment quotes the statement and names the row the share is applied to;
-  one Notes line: *"Revenue: FY<n+1> <company /
-  franchised> closings add the company's stated program of about <x> closings
-  (<y> completed by FY<n>) to the roll's closure rate. A default the analyst may
-  override."* Scaling closures to the opening base is what lets each roll shrink with
+  comment stating the split is pro rata. A program has begun by `N` when the filing
+  reports a closure completed under it, or states that it has started, in or before year
+  `N`; a program announced in year `N` with nothing completed under it has not begun.
+  The rate row is then the roll's **run-rate without the program**: where the program
+  row carries a value in year `N`, the `N+1` rate is the formula `= (<Closures, N> −
+  <Program Closures, N>) ÷ <BOP Balance, N>` (a share-stated program has no history, so
+  this arises only for a count the issuer reports by year); where the program had not
+  begun by `N`, the ladder above applies unchanged; where it had begun and the filing
+  states no figure for `N`, year `N` is a program year and the seed references the
+  latest year before the program, as for a sweep. Where the program had begun by `N` and
+  the filing states no figure for `N`, the remainder is also taken net of year `N`:
+  subtract what the roll closed in year `N` beyond its run-rate, that is, its decline in
+  year `N` (its closures at `N`, or, on a roll that carries period-end counts only, the
+  fall in its count from `N−1` to `N`) less the same figure for the latest year before
+  the program, and nothing where that is not positive. The driver's comment and the
+  Notes line state that the year-`N` figure is an estimate from the roll's own counts,
+  not a program count the issuer gave. Later years reference `N+1` as always; the
+  program ends on the sheet when its row turns to dashes, and the closures formula
+  reverts to the rate by itself. The driver cell's comment carries the arithmetic: the
+  planned total, the completed count the filing states, any year-`N` estimate netted and
+  that it is an estimate from the roll's own counts, and the remainder with the years it
+  is spread over (*"FY<n> 10-K: about <planned> planned, <completed> completed by
+  FY<year>, <netted> more estimated from the FY<n> restaurant counts, <remaining>
+  remaining over <years>"*); the share row's comment quotes the statement and names the
+  row the share is applied to; one Notes line: *"Revenue: FY<n+1> <company / franchised>
+  closings add the company's stated program of about <planned> closings (<completed>
+  completed by FY<year>) to the roll's closure rate. A default the analyst may
+  override."* Where a year-`N` estimate was netted the line also says so: *"A further
+  <netted> are estimated to have closed in FY<n>, from the restaurant counts; the
+  company gave no figure for that year."* Scaling closures to the opening base is
+  what lets each roll shrink with
   the system rather than by a fixed count: the company roll's `EOP Balance` is what
   the cohort partition and the per-location cost rows read, and the franchised roll's
   `Franchised EOP Balance` is what the shared franchise revenue block
@@ -704,12 +715,12 @@ Franchised roll, across every concept):
   growth. A zero default would assume no restaurant ever closes; the rate is the
   conventional default and needs no question to the user.
 - **Net Franchise Transfers** (where laid) — the **company roll's** cell is a
-  **driver**, default 0, written with `drivers_fixed`: a disclosed `N+1` figure where
+  **driver**, default 0, written with a `fixed` `projrule`: a disclosed `N+1` figure where
   the filing states a refranchising or acquisition program for the year (cited in
   the comment), else 0, later years referencing `N+1`. The **franchised roll's** cell
   stays the formula `= −<company cell>`, never a driver, so the two rolls move
   together in every projection column as they do in history.
-- **Other** (where laid) — a **driver**, default 0 (`drivers_fixed`), one cell per
+- **Other** (where laid) — a **driver**, default 0 (a `fixed` `projrule`), one cell per
   projection year; an unexplained forward residual is an unfalsifiable fudge, and a
   known event belongs on the transfers row.
 - **EOP Balance** — **formula**, `= BOP + SUM(<grouped openings>, <closures>, <Net
@@ -771,34 +782,35 @@ rolls:
   and Jaggers franchised — each with its own openings and closure-rate drivers, set
   independently.
 
-### 3.4 — Driver (assumption) cell styling
+### 3.4 — Driver (assumption) cells
 
-Mark **every** projection driver cell so it reads as a forward assumption — visually
-distinct from both the formula cells and the historical deepKPI input cells:
+Every projection driver cell is a `driver` cell (`../../../render-tool.md`), which the
+renderer shows as a forward assumption — visually distinct from both the
+formula cells and the historical deepKPI input cells:
 
-- **Font color red** — the "estimated / external values"
-  convention in `../../../../_common/revelata-excel-styling-rules.md`.
-- **Dashed box border on all four sides** of the cell (e.g. openpyxl
-  `Side(border_style="dashed")` applied to `left`, `right`, `top`, `bottom`).
+- **Red, in a dashed box** — the convention for estimated / external values.
 - **No pale-green fill and no hyperlink** — projection drivers are assumptions, not
-  deepKPI-sourced actuals, so they do **not** receive the pale-green input fill or the
-  provenance hyperlink reserved for historical input cells.
+  deepKPI-sourced actuals, so they are never input cells and carry no provenance
+  hyperlink. This holds even for an `N+1` openings driver seeded from the 10-K's
+  stated development plan, whose comment cites the filing. The one exception: a
+  driver carries a link where its own rule gives it one (§3.1) — a seed taken from
+  the guidance table, linked to the exhibit, and a `Program Closures` driver (the
+  count, or its share row), linked to the filing that states the program.
 - **Formula** cells in the projection columns (BOP, EOP Balance, the Total block)
-  keep the standard formula styling — **black** font, no fill, no dashed border —
-  identical to their historical-column formula styling.
+  are ordinary **black** formula cells, the same kind as in the historical columns.
 
 ### 3.5 — Checks (projection)
 
 - By construction each projected roll **foots** (`EOP = BOP + Openings + Closures +
-  Transfers + Other`); recalculate (LibreOffice / the xlsx skill's `recalc.py`) and
-  confirm **zero formula errors**.
+  Transfers + Other`); call `render_model` and confirm `cell_errors` is empty
+  (**zero formula errors**).
 - Confirm **`N+1` BOP equals `N` EOP** for every line — the projection joins the
   actuals with no gap or discontinuity.
 - Confirm every roll's projected closures equal `ROUND(rate row × BOP, 0)` (negative) in every
   projection column, that every projected count is a whole number, that the rate row
-  (not the closures row) carries the driver styling, and that the two rolls' `Net
-  Franchise Transfers` cells net to zero in every projection column with the driver
-  styling on the company cell only.
+  (not the closures row) holds the driver cells, and that the two rolls' `Net
+  Franchise Transfers` cells net to zero in every projection column with the company
+  cell the only driver.
 - Confirm the consolidated Total block's projected **Total System EOP Balance** still
   equals **Company EOP + Franchised EOP** in every projection year, and that each
   concept's projected EOPs sum into it.
@@ -825,7 +837,7 @@ counts sourced from **SEC Filing Markdowns**:
 
 ## Section 5 — Hand back to the router
 
-Once the unit roll-forward is laid down, recalculated, and reconciled to the
+Once the unit roll-forward is laid down, rendered, and reconciled to the
 filing's Total System EOP, hand control back to the restaurant router
 (`../restaurants.md`). The router will then evaluate the shared KPI inventory and
 dispatch to exactly one of the revenue sub-builds (`comparableStoresBuild/`,

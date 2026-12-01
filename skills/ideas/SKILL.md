@@ -121,7 +121,7 @@ option: "Consumer staples". Good option: "Grocery & household brands —
 stuff in your pantry". The options should read like things a normal person
 would say, not sector labels from a Bloomberg terminal.
 
-Run all 5 questions before screening. The interview IS the product
+Ask all 5 questions before screening. The interview IS the product
 for this phase — it builds the user's own understanding of what they're
 curious about. Don't rush to data.
 
@@ -494,13 +494,13 @@ if prompted.
 
 **Speed matters.** The user is watching you work. Minimize round-trips:
 
-- **Batch calls in parallel** wherever possible. When building the
-  screen, fire `list_kpis` for all 10 companies at once (they're free),
-  then fire `search_kpis` for all in a single turn. Don't do them
+- **Batch tool calls in parallel** wherever possible. When building the
+  screen, call `list_kpis` for all 10 companies at once (they're free),
+  then call `search_kpis` for all in a single turn. Don't do them
   one at a time.
 - **Use `company_summary_search` once, broadly.** Budget ~10-15 results per
   screen (1 credit per result). Craft the query broadly the first time;
-  if results look too narrow, re-run with a broader description.
+  if results look too narrow, search again with a broader description.
 - **`list_kpis` is free** — always check coverage before paying for
   `search_kpis`. If a company has no useful operating KPIs listed,
   skip it.

@@ -19,11 +19,16 @@ description: >
 
 This skill is the **orchestrator** for building an operating model. Its own job
 is narrow: **resolve the company**, **have its industry classified once** (and
-stop if it is not one the skill models), **lay down a styled, empty workbook
-skeleton** with the five canonical section headers, and **discover the company's
-full KPI inventory once** so it can be shared. It does **not** populate any
-section itself — each section is built by a dedicated sub-skill that this skill
-invokes in turn, drawing on the shared KPI inventory.
+stop if it is not one the skill models), **fix the model timeline**, and
+**discover the company's full KPI inventory once** so it can be shared. It does
+**not** populate any section itself — each of the sheet's five sections (REVENUE,
+COSTS, CONSOLIDATED FINANCIALS, DEPRECIATION SCHEDULE, NET WORKING CAPITAL) is built
+by a dedicated sub-skill that this skill invokes in turn, drawing on the shared KPI
+inventory.
+
+The workbook is rendered and audited by **`render_model`**, a tool of the connected
+deepKPI server (**Build mechanics**; `render-tool.md`). In this skill "the server" and
+"the renderer" mean that tool, and "the document" is the JSON it renders.
 
 **The sole data source for all figures is deepKPI.** Do not use training
 knowledge, analyst reports, or any other source for financial figures. Every
@@ -122,10 +127,10 @@ above, it is a sheet-wide contract that the sub-skills inherit.
 A sub-skill may override a **display scale** or a **tag** for a named row or family
 where its own file says so explicitly; nothing may override base-unit storage or
 reintroduce a scale constant. Money **precision** is not a stage's choice either: the
-renderer derives one format per money family from the stored historical inputs (one
+server derives one format per money family from the stored historical inputs (one
 decimal when the issuer reports below the display unit, whole units otherwise, the
 contract's Rule 3) and the audit verifies it. The contract's **Rule 6** defines the audit that
-**Step 5** runs before delivery.
+every render runs and **Step 5** acts on before delivery.
 
 ## Contract rows — the labels sections may reference across section boundaries
 
@@ -173,10 +178,11 @@ downstream stage resolves a segment by comparing labels.
 ### Lays when — the row-condition vocabulary
 
 Every stage file specifies its rows in tables that carry a **`Lays when`** column. That
-column says under what condition the row must be on the sheet, and `scripts/audit.py`
-reads it at Step 5 to check that every specified row was laid. The values below are
-the only ones the column may hold; they are defined here once, mirrored as constants
-in `scripts/audit.py`, which rejects any other value.
+column says under what condition the row must be on the sheet, and the render tool's
+audit reads it on every render, against the Lays-when tables of the installed plugin
+version, to check that every specified row was laid. The values below are the only
+ones the column may hold; they are defined here once, and the server rejects any other
+value.
 
 | Value | Meaning |
 |---|---|
@@ -186,8 +192,8 @@ in `scripts/audit.py`, which rejects any other value.
 | `DATA_DEPENDENT` | the row is laid only when the issuer reports the line, which the sheet cannot prove either way; the audit does not check it. Prefer `ALWAYS_DASHES_OK` wherever the text can lay the row empty instead — except for a reported anchor (`<row> (reported)`) and its `Memo: … − reported` check: when the issuer does not report the figure, both are omitted, never laid as dashes, because a check row with nothing to check reads as a failed check; completeness is still tested by the required `Operating Income (reported)` foot |
 | a flag expression | the row is laid, complete, exactly when the expression is true; `NOT` and `AND` over the flags below, e.g. `NOT HAS_DNA_EMBEDDED`, `HAS_LOCATION_BLOCK AND HAS_SEGMENT_ROWS` |
 
-Each flag is the presence of one fixed-label row on the finished sheet, so the audit
-reads it from the workbook and never from a hand-back:
+Each flag is the presence of one fixed-label row on the finished sheet, so the server
+derives the flags from the document and never from a hand-back:
 
 | Flag | True when the sheet has |
 |---|---|
@@ -201,43 +207,69 @@ A row whose label is a template (`Revenue from <Stream>`, `<Banner> — Costs`) 
 checked by label; the memo rows that foot those families to reported totals are what
 guard them, and the audit checks every memo's content.
 
+**How the audit reads a stage file's tables.** A stage file's row tables are written to
+these conventions, which are what the row-presence check parses:
+
+- A table is read when its header row holds a `Lays when` column and the line beneath
+  the header is the `|---` rule. The header cell reads exactly `Lays when`, with no
+  emphasis and no backticks. A table without that column is not read.
+- A table whose nearest heading above it, at any level, contains "worked example" or
+  "worked illustration" is not read.
+- A row's labels are the backticked spans of its **first cell**; `A / B` inside one
+  span means either label. The row is found when any one of its labels is a row of the
+  stage's own section.
+- A row with a label containing `<` or `…` is a template row and is not checked, and
+  neither is a row whose first cell holds no backticked span.
+- A row whose cells describe it as label-only, a label row, a sub-header, a block
+  header, a group header or `(header)` is exempt from the all-dashes test: a header
+  has no period cells to fill.
+- A memo's label matches with or without its `(must …)` suffix, so a table may name
+  the memo without it.
+
 ## Build mechanics — compose the sections, then render the workbook
 
-The workbook is never edited in place. Every section is composed as a list of keyed
-rows, and the whole workbook is regenerated from those lists on every render, in the
-scaffold order of Step 2. `scripts/framework.py` is the single implementation of this
-mechanic, `scripts/style.py` the single implementation of the styling and units
-contracts, and `scripts/README.md` shows the build-directory layout. These rules
-follow:
+The workbook is never edited in place. Every section is composed as rows and notes,
+in one **stage output** per stage, and the whole workbook is rendered from those stage
+outputs on every render, in the sheet order of Step 2, by **`render_model`**, a tool of
+the connected deepKPI server. `render-tool.md` defines the tool: its terms, the build
+directory, the document it renders, the call and its response. **Read `render-tool.md`
+in full at Step 2, before writing `model.json`.** Where this skill, a stage file or a
+`../_common/` contract says "the renderer" or "the server", it means that tool. These
+rules follow:
 
-- **One module per section, returning rows.** A section module returns its rows
-  (`Row` objects) and its notes, nothing else. It never opens the workbook, never
-  writes a cell, never computes a sheet address.
+- **One stage output per stage, holding rows.** A stage composes its rows and its
+  Notes lines and writes them to its stage output in the build directory, nothing
+  else. It never opens a workbook, never writes a cell into one, never computes a
+  sheet address. The document `render_model` renders is `model.json` plus the stage
+  outputs, in build order.
 - **Formulas reference rows by key, never by address.** A formula writes `{key}`
   where it needs another row's row number (`=F{rev_total}-F{cost_total}`), and the
-  renderer resolves every key at render time. A section may therefore reference a row
+  server resolves every key at render time. A section may therefore reference a row
   that another section lays down, whichever is written first and wherever it sits on
-  the sheet.
+  the sheet; no row number is carried from one stage to the next. Where a stage file's
+  inputs or hand-back report speak of a row's address, the row's key is meant. A formula
+  that repeats across columns is stated once per column range (the row's `fill`), and
+  a driver seed once per row (the row's `projrule`).
 - **Build order and sheet order are independent.** Step 4 builds the sections in
   dependency order (revenue → depreciation schedule → costs → consolidated financials
-  → net working capital); `assemble()` always places them in the Step 2 scaffold
+  → net working capital); the server always places them in the Step 2 sheet
   order. Nothing about the sheet layout changes when the build order changes.
-- **Rendering is whole-workbook, from scratch.** `render()` assigns row numbers,
-  resolves keys, applies the styling in `style.py`, sets every row's indent from its
-  kind (the styling rules' indent hierarchy: a stage indents only its headers), writes
-  the Notes block, and saves.
-  Re-running the build after any change re-resolves every reference: there is no
+- **Rendering is whole-workbook, from scratch.** The server assigns row numbers,
+  resolves keys, applies the styling and the number formats, sets every row's indent
+  from its kind (the styling rules' indent hierarchy: a stage indents only its
+  headers), writes the Notes block, and computes every formula.
+  Rendering again after any change re-resolves every reference: there is no
   insertion into a saved workbook and no address that can go stale. A key that no
-  assembled section lays down is a render error naming the key and the referencing
-  row, not a `#REF!` discovered later.
+  stage output lays down is the error `UNRESOLVED_KEY`, naming the key and the
+  referencing row, not a `#REF!` discovered later.
 - **A stage owns its rows; the renderer is never the fix.** Every row has one owner,
   the section or sub-build whose file defines it, and no stage adds, removes or edits a
-  row in another stage's module. A stage that needs a row it does not lay references it
+  row in another stage's output. A stage that needs a row it does not lay references it
   by key and, if the row is missing, reports it (Step 4.2) rather than laying it. What
-  gets edited in a correction is always the owner's **section module**, the file the
-  agent wrote for that stage; `framework.py`, `style.py` and `audit.py` are fixed plugin
-  code. Build-process history — findings, re-runs, their outcomes — goes to
-  `BUILD_LOG.md` in the build directory, never into the workbook's Notes block, which
+  gets edited in a correction is always the owner's **stage output**, the file the
+  agent wrote for that stage; the rendering and the audit are the server's and are
+  never what a correction changes. Build-process history — findings, re-runs, their
+  outcomes — goes to `BUILD_LOG.md` in the build directory, never into the workbook's Notes block, which
   carries only modeling facts. A **modeling fact** is what a reader needs to interpret
   a number on the sheet: what a line contains, why a plug or a ratio has the size it
   has, which convention or basis was applied. **Build history** is what was tried,
@@ -259,7 +291,8 @@ follow:
     series or filing a value came from, the denominator a ratio divides by, which rung
     set a seed. An input cell itself carries no comment — its hyperlink and Col A series
     name are the provenance — unless the value is an override or on a basis the link
-    does not show.
+    does not show. A comment states its row's provenance and basis in full. No comment,
+    on a label or on a cell, is shortened or left out to make the document smaller to send.
   A stage file that says "record" or "note" something names the place; where it
   does not, apply the test above.
 
@@ -277,15 +310,15 @@ follow:
   these rungs that applies, and every later year references the `N+1` cell, so
   the assumption is held flat and an override of `N+1` moves the whole line:
   1. **Guided.** The shared guidance table from Step 3.5 names the driver for
-     fiscal year `N+1`: the midpoint of the range, written with `drivers_fixed()`
-     as a red driver hyperlinked to the earnings-release exhibit, the comment
-     quoting the issuer's words.
+     fiscal year `N+1`: the midpoint of the range, written as a `fixed` `projrule`
+     with the midpoint as its value and the earnings-release exhibit as its `url`, a
+     red driver hyperlinked to the exhibit, the comment quoting the issuer's words.
   2. **Latest year, on the issuer's normalized basis.** The issuer discloses the
      latest year's figure with a distortion removed (organic or constant-currency
      growth, a 52-week comparable, a go-forward sales change, a balance net of a
      named one-off item): that figure, as a red constant with the disclosure cited
      in the comment. The reported historical cell is never changed.
-  3. **Latest year as reported.** `drivers()` in `scripts/framework.py` writes
+  3. **Latest year as reported.** The `latest` `projrule`, for which the server writes
      `= IF(ISNUMBER(N), N, IF(ISNUMBER(N−1), N−1, IF(ISNUMBER(N−2), N−2, 0)))`:
      the most recent numeric value among the three seed years, and **0** when
      there is none (a decomposition disclosed only in the base year). The guard is
@@ -298,7 +331,9 @@ follow:
   No build averages years into an `N+1` seed, drops a year on its own judgment, or
   seeds a CAGR. The one stated exception is the comparable-sales builds' `N+2`
   rate, which reverts to the historical average comp as the long-run rate after a
-  guided or recency-seeded first year; elsewhere a multi-year average appears only
+  guided or recency-seeded first year: such a row carries no `projrule` and lays its
+  five projection cells explicitly, `N+1` as its stage file prescribes and `N+2 … N+5`
+  as `driver` cells. Elsewhere a multi-year average appears only
   where a file lays it as a memo. The latest year
   is the convention because it carries no mechanical step at `N+1`: the first
   forward year continues the last actual, and the analyst's view goes on top as an
@@ -308,8 +343,8 @@ follow:
   restructuring and closing charges, settlements and asset gains or losses are seeded
   by the rule in `costs/episodicLines.md`, which every cost build reads at its driver
   methodology step: zero for a one-off, a run-rate for a recurring program line, the
-  disclosed remaining cost where the filing states one. The renderer writes those
-  seeds with `drivers_fixed()` and `drivers_runrate()`; the default seed is never
+  disclosed remaining cost where the filing states one. Those seeds are written with
+  the `fixed` and `runrate` projection rules; the default seed is never
   applied to a line in that class.
 - **One seed for every driver; the residual is a ratio driver.** No build seeds a
   driver on a CAGR: a named revenue stream's `YoY %` takes the
@@ -326,14 +361,43 @@ follow:
   are the build's fit diagnostic (low single digits expected) and are visible, not a
   memo.
 
-After every render, recalculate with the xlsx skill's `recalc.py` (zero formula
-errors); at Step 5, run `scripts/audit.py`.
+**Every stage ends in a render.** A stage composes its rows and notes, writes its
+stage output, and calls `render_model` with the document as it then stands: `model.json`
+and every stage output written so far. It reads its own checks from the response's
+`values` (a memo that must foot to zero, an implied ratio that must be plausible),
+corrects its stage output and renders again until the response is `ok`, `cell_errors`
+is empty and no finding is left that is the stage's own and that it can clear by
+applying its own file: none on a row it laid, and none for a row its stage file
+specifies. While a stage is running it is the owner of its findings, checks 7 and 8
+included, and clears them itself without reporting to the user. Two kinds may stay in
+place: a check 9 finding that applying its own file does not clear, and a row its file
+specifies that the data does not let it lay or foot. The stage logs each with its
+reason in `BUILD_LOG.md` and hands it back as unresolved; the build continues and
+Step 5 reports it. A stage may render as often as it needs while it works; a section
+not yet built shows as its header and two blank rows.
+
+**Every `render_model` response carries `cell_errors`, which must be empty, and
+`findings`** (a response with `ok: false` rendered nothing and carries `errors` in
+their place). A formula error is fixed in the owning stage's output before anything
+else is looked at. The findings are the audit's, and they are real at every stage of
+the build, not only at the end; Step 5 says what each calls for.
+
+**The `file` flag.** `file` is omitted on every stage render except the last stage's.
+Every render the last stage makes (net working capital), its working renders included,
+and every later render of the whole document set `file: true`, because any of them may
+be the render that is delivered. No file is produced
+while any formula error remains, and no workbook file exists before the last stage's
+render: the server produces a file only for a document that holds all five sections.
 
 The styling rules and the units contract in `../_common/` remain the specification;
-`style.py` carries their values (colors, number formats, borders) once. Skill text
+the server carries their values (colors, number formats, borders) once. Skill text
 names a convention — "pale-green input fill", "red driver", "SUM-BAR" — and never
-restates a color code or a format string. A change to a rule is made in the rule
-text and in `style.py` in the same commit.
+restates a color code or a format string. A stage states a convention through the
+document and applies no styling of its own: the cell kind (`input`, `tenk`, `driver`)
+gives the pale-green input, the gold 10-K override and the red driver; `sumbar` gives
+the SUM-BAR; `bold` and `italic` state a total and a trend row; a header's `indent`
+states its level. A change to a rule is made in the rule text and on the server in
+the same release.
 
 ## Data source
 
@@ -345,6 +409,8 @@ uses `get_company_summary` once; the `guidance` sub-skill it invokes at Step 3.5
 uses `list_sec_filing_markdowns` and one `get_sec_filing_markdown` to read the
 latest earnings-release exhibit once; the section sub-skills then use
 `search_kpis` and the statement operations against that shared inventory.
+Rendering and audit go through `render_model`, a tool of the same server that reads
+no data (`render-tool.md`).
 
 ## If deepKPI access fails
 
@@ -353,12 +419,17 @@ a failure. If the user is not signed in to deepKPI, send them to sign in (its
 section 1); never answer that with an error. If deepKPI is down, STOP and ask
 before falling back.
 
+`render_model` is a tool of the same server, and no workbook can be produced without
+it. Step 1.2 opens by confirming it is in the tool list. If the other deepKPI tools
+are present and `render_model` is not, stop: tell the user the deepKPI connector needs
+reconnecting or updating, and build nothing. The workbook is never produced by any
+other means.
+
 ## Opening line
 
 Before doing anything else, say:
 
-**"Let me resolve the company in deepKPI and set up the operating model
-scaffold."**
+**"Let me resolve the company in deepKPI and fix the model timeline."**
 
 ## Step 1 — Resolve the company and classify its industry
 
@@ -384,6 +455,10 @@ carry it forward.
 
 ### 1.2 — Classify the industry (supported: restaurant, retail, software)
 
+Before classifying, confirm `render_model` is in the tool list (search the
+deferred-tool listing if there is one). If it is not, stop as "If deepKPI access
+fails" directs.
+
 Invoke **`industry-classification/industry-classification.md`**, passing the
 resolved `company_id` and the official company name. It makes one
 `get_company_summary` call, applies its criteria in fixed precedence, and hands
@@ -397,14 +472,14 @@ or **`UNSUPPORTED — <basis>`**.
   them re-classifies.
 - **`UNSUPPORTED`** → **stop here.** Tell the user, in one short paragraph, that
   this skill currently models **restaurant, retail and software** issuers, what
-  the company was classified as and why (the basis), and that no workbook was
-  created. Do not scaffold, do not run `list_kpis`, do not route anywhere, and do
-  not improvise a generic build. The classification runs before Step 2 precisely
-  so that an unsupported company costs nothing and leaves nothing behind.
+  the company was classified as and why (the basis), and that nothing was built:
+  no build directory was created. Do not create one, do not run `list_kpis`, do not
+  route anywhere, and do not improvise a generic build. The classification runs before
+  Step 2 precisely so that an unsupported company costs nothing and leaves nothing behind.
 
-## Step 2 — Build the empty, styled workbook scaffold
+## Step 2 — Fix the model timeline and title
 
-Produce **one** `.xlsx` workbook with a **single worksheet** containing the five
+The model is **one** `.xlsx` workbook with a **single worksheet** holding the five
 sections **stacked vertically in this exact order**:
 
 1. `REVENUE`
@@ -413,46 +488,42 @@ sections **stacked vertically in this exact order**:
 4. `DEPRECIATION SCHEDULE`
 5. `NET WORKING CAPITAL`
 
-**Fix the model timeline first.** The renderer cannot render anything, the scaffold
-included, without a configured timeline, and it writes every fiscal year-end into the
-period header row on every render. So before the scaffold, set a **provisional `N`**:
-the fiscal year of the latest annual filing in the free `list_sec_filing_markdowns`
-listing (one call, no credits), with the issuer's fiscal year-end convention read from
-the same listing. Pass `hist = N−3 … N`, `proj = N+1 … N+5` and the year-end dates to
-`configure(...)`. `N` is provisional because the listing can run a year ahead of the
-annual series deepKPI holds; the revenue build confirms it (Step 4, item 1).
+**Fix the model timeline first.** Nothing can be rendered without a timeline, and the
+server writes every fiscal year-end into the period header row on every render. So
+before any section is built, set a **provisional `N`**: the fiscal year of the latest
+annual filing in the free `list_sec_filing_markdowns` listing (one call, no credits),
+with the issuer's fiscal year-end convention read from the same listing. Take
+`hist = N−3 … N`, `proj = N+1 … N+5` and the nine year-end dates, and write them to
+`model.json`. `N` is provisional because the listing can run a year ahead of the annual
+series deepKPI holds; the revenue build confirms it (Step 4, item 1).
 
-Produce it with the renderer — `scaffold()` in `scripts/framework.py` after
-`configure(...)` (see **Build mechanics**) — which applies
-**`../_common/revelata-excel-styling-rules.md`** for all layout and visual
-conventions. The scaffold is what the renderer produces when no section has been
-assembled yet. Concretely:
+**Write `model.json`** into a new build directory in the user's workspace (by
+convention `.model_build_<ticker>/`), with the fields `render-tool.md` defines. The
+directory starts empty: if one of that name already holds an earlier build, leave it as
+it is and use another name.
 
-- **Columns A and B are hidden** (audit-trail columns); leave **A1:B1 empty**.
-- **C1** = the workbook title: **bold, Calibri, 12pt, sentence case**, containing
-  the **full official registrant name** (from `query_company_id`) plus what the
-  sheet is, e.g. `Darden Restaurants, Inc. — operating model (deepKPI)`. Merge
-  rightward (C1:D1) if long.
-- **Row 2 is fully blank** (spacer between the title and the body).
-- **Gridlines off** for the sheet; font **Calibri** throughout.
-- Lay down the five **ALL-CAPS section header rows** in the label column (Col C),
-  each **bold and underlined and font size 16**, separated by at least one blank
-  spacer row. The renderer places each section's rows beneath its header on every
-  render; nothing is inserted into this file later.
-- **The period header row carries the timeline's year-end dates**, written by the
-  renderer from `configure(...)`: the four historical fiscal years followed by the
-  five projection years, per the **Model timeline** above. Nothing else is filled in:
-  no data, line items or values. The sub-skills lay the rows beneath the headers.
-- Apply **freeze panes** consistent with the styling rules (Cols A–D and the
-  title region stay visible).
+- `schema_version` and `plugin_version`, copied from `render-tool.md`;
+- `company`: the `company_id`, the official registrant name and the ticker;
+- `timeline`: the years and year-end dates above, and a `fye_note` stating the
+  year-end convention in a few words;
+- `title`: the workbook title in sentence case, containing the **full official
+  registrant name** (from `query_company_id`) plus what the sheet is, e.g.
+  `Darden Restaurants, Inc. — operating model (deepKPI)`;
+- `filename`: `<Company>_operating_model.xlsx`, the name the delivered workbook is
+  saved under, `<Company>` being the company's short name in letters and digits.
 
-Save the scaffold to the user's workspace folder and report the saved path, as a link
-where the runtime offers one, so the user can see the skeleton before sections are
-filled.
+Where there is no file system, hold `model.json` and the stage outputs in context; the
+same calls are made (`render-tool.md`, "The build directory").
+
+Nothing is rendered at this step and nothing is shown to the user: the first render is
+the first stage's. The title, the period header, the five section headers and every
+other layout and visual convention of
+**`../_common/revelata-excel-styling-rules.md`** are the server's, laid on every render.
+The sub-skills lay the rows beneath the headers.
 
 ## Step 3 — Discover the full KPI inventory (once, shared)
 
-**After** the scaffold is laid down and **before** routing to any sub-skill,
+**After** the timeline is fixed and **before** routing to any sub-skill,
 discover **every KPI deepKPI has for this company** in a single call, so all the
 sub-skills draw from **one shared inventory** instead of each re-discovering KPIs
 on their own.
@@ -528,9 +599,9 @@ pulls a filing to look for guidance on its own.
 
 ## Step 4 — Hand off each section to its sub-skill
 
-After the scaffold exists **and the shared KPI inventory and guidance table are in
+After the timeline is fixed **and the shared KPI inventory and guidance table are in
 hand**, build the sections **in order** by invoking the sibling sub-skills, passing
-each the resolved `company_id`, the official company name, the workbook path, **the
+each the resolved `company_id`, the official company name, the build directory, **the
 shared KPI inventory from Step 3 and the guidance table from Step 3.5** so they can
 go straight to the relevant KPI names (using `search_kpis` only for the specific
 series they need, not to re-discover the catalog) and seed guided drivers without
@@ -548,10 +619,11 @@ years (`N+1 … N+5`) — and must not define its own:
    them.
    **Confirm `N`** when the revenue build returns: its first annual series shows the
    last fiscal year with complete actuals. If that differs from the provisional `N`
-   of Step 2, re-run `configure(...)` with the corrected timeline, re-run Step 3.5
-   (its table is keyed on `N+1`), re-run the revenue stage against the corrected
-   years, and render again; rendering is whole-workbook, so nothing provisional
-   survives. No later stage has run at that point.
+   of Step 2, correct `timeline` in `model.json`, re-run Step 3.5
+   (its table is keyed on `N+1`), re-run the revenue section's stages against the
+   corrected years (their cells are keyed by fiscal year, and a year outside the
+   timeline is a `SCHEMA` error), and call `render_model`; rendering is whole-workbook,
+   so nothing provisional survives. No later stage has run at that point.
 2. **`depreciation-schedule`** — builds the PP&E roll-forward beneath the
    `DEPRECIATION SCHEDULE` header, including the model's single D&A source (the
    contract row `Depreciation & Amortization`). **Runs after `revenue`** (its capex
@@ -564,7 +636,7 @@ years (`N+1 … N+5`) — and must not define its own:
    after the depreciation schedule** (its total-D&A line's projected cells reference
    the schedule). Pass it the **industry determination from Step 1.2, the segment map and, for
    retail, the build method captured from Step 4, item 1** in addition to the
-   `company_id`, company name, workbook path, and shared KPI inventory, so the
+   `company_id`, company name, build directory, and shared KPI inventory, so the
    costs router can route by industry **without re-classifying**.
 4. **`consolidated-financials`** — builds the consolidated statements beneath the
    `CONSOLIDATED FINANCIALS` header, as references to the REVENUE and COSTS rows and
@@ -582,22 +654,25 @@ before `costs`; `costs` before `consolidated-financials`; `net-working-capital`
 last. The industry classified once in Step 1.2 is handed to both the revenue
 router and the costs router, so the two sections are always built for the same
 company profile; neither router re-derives it.
-The build order deliberately differs from the sheet order: the renderer places every
-section under its scaffold header regardless of when it was built, so a section's
-position on the sheet never changes.
+The build order deliberately differs from the sheet order: the server lays the section
+headers and places every section under its own regardless of when it was built, so a
+section's position on the sheet never changes.
 
 Each sub-skill is responsible for its own deepKPI pulls, period columns,
-formulas, and styling (all of them also follow
-`../_common/revelata-excel-styling-rules.md` and
+formulas, rows, notes and comments (all of them also follow
 `../_common/revelata-excel-units-and-scale.md`). Build the whole model **end to
-end** by default; pause after the scaffold and confirm between sections only when
-the user asks to review the build section by section.
+end**, one section after another, without pausing for review between sections. The
+model is built whole or not at all: where the user asks for one section only, say that
+this skill builds the full model, and offer the `kpi` skill for a raw pull.
 
 ### 4.1 — Vocabulary for the two loops below
 
-A **stage** is one unit of the build that lays rows: the location build, a revenue
-sub-build, the franchise block, the depreciation schedule, a cost build, the
-consolidated section, net working capital. A build is the ordered list of stages actually
+A **stage** is one unit of the build that lays rows: the location build, the customer
+roll-forward, a revenue sub-build, the depreciation schedule, a cost build, the
+consolidated section, net working capital. Each stage writes one stage output. The
+franchise revenue block is not a stage: it is a **component block**, read inline by a
+restaurant revenue sub-build, and its rows belong to that stage and sit in its stage
+output (`render-tool.md`, Terms). A build is the ordered list of stages actually
 run, in the Step 4 order. A **router** (`revenue/revenue.md`, `costs/costs.md`, the
 industry routers beneath `revenue/`) picks which stage file runs in a slot and runs its
 section's stages in order; it lays nothing. This orchestrator runs the sections in order,
@@ -620,9 +695,9 @@ are declared once in the table above with a fixed key and condition. Diagnosis i
 mechanical steps: the row is in the stage's Dependencies table; its existence condition
 evaluates **true** on evidence the stage may read (the shared inventory, a hand-back
 report, or the filing where the stage's own text already reads it); and no row in the
-owner's module matches it — the renderer reports the key unresolved, or the stage's own
-check finds none. Condition **false** is not a finding: the stage takes its declared
-fallback. A reference that is in no Dependencies table and does not resolve is not a
+owner's stage output matches it — `render_model` returns `UNRESOLVED_KEY` for the key,
+or the stage's own check finds none. Condition **false** is not a finding: the stage
+takes its declared fallback. A reference that is in no Dependencies table and does not resolve is not a
 finding either: the build stops with `RE-ENTRY FAILURE — undeclared dependency: <stage>,
 <row>` and the pair is a skill defect to report, not something to work around.
 
@@ -637,22 +712,22 @@ finding either: the build stops with `RE-ENTRY FAILURE — undeclared dependency
 **The loop.**
 
 1. **Report.** The stage stops at the check that found the row missing and returns the
-   record to the file that invoked it, keeping its module as laid so far. A router
+   record to the file that invoked it, keeping its stage output as laid so far. A router
    returns the record unchanged as its own outcome, so every finding reaches this
    orchestrator by one or two hops; no file decides a level.
 2. **Repeat check.** Keep one **ledger** in `BUILD_LOG.md`, keyed by (owner, row,
    scope). A record whose key is already there is **not** re-run — the owner would
-   produce the same module from the same text — and the stage that reported it receives
-   `RE-ENTRY FAILURE — unresolvable` (step 5). This is the only termination guard and it
+   produce the same stage output from the same text — and the stage that reported it
+   receives `RE-ENTRY FAILURE — unresolvable` (step 5). This is the only termination guard and it
    is sufficient: findings travel backward in build order, re-runs forward, the possible
    keys are finite, and a re-run is deterministic. Log the record.
 3. **Re-run the owner.** Tell the owner's section router to re-run its section **from the
    owner stage forward** (re-run a cross-section builder directly). The owner reopens its
    own file — permitted under Golden Rule 1, the workflow now routes there — applies its
    own text to the finding, trying its own paths in its own order and testing after each
-   whether a row matching the record now exists in its module, and commits the first path
-   that satisfies it. **Satisfy or leave untouched:** if none does, it changes nothing and
-   returns `RE-ENTRY FAILURE — <reason>` in its own terms ("gross split disclosed at the
+   whether a row matching the record now exists in its stage output, and commits the first
+   path that satisfies it. **Satisfy or leave untouched:** if none does, it changes nothing
+   and returns `RE-ENTRY FAILURE — <reason>` in its own terms ("gross split disclosed at the
    consolidated level only"). It re-pulls at most the series the finding needs; the
    inventory is never re-listed. It re-issues its hand-back report.
 4. **Re-run everything after the owner, in build order.** The router finishes its section
@@ -660,8 +735,13 @@ finding either: the build stops with `RE-ENTRY FAILURE — undeclared dependency
    re-evaluates itself — and this orchestrator then re-runs every later section. Each
    stage runs again from its own file against the rows that now exist, so every
    row-presence test is re-evaluated. Stages between the owner and the one that reported
-   never see the finding; they are simply run again. There is no partial re-render: a
-   forward re-run is always correct and is one to a few stages.
+   never see the finding; they are simply run again. Before the owner re-runs, delete
+   from the build directory the stage output of every stage after it: each is written
+   again by its own re-run, so the document never holds an output older than the rows
+   it depends on. Each re-run stage writes its stage output and calls `render_model`,
+   and the `file` rule is the build's own: only the last stage's render, when the
+   document is whole again, sets `file`. A forward re-run is never cut short: it is
+   always correct and is one to a few stages.
 5. **On `RE-ENTRY FAILURE`**, re-run the stage that reported with the reason. It does one
    of three things, in this order and nothing else: its declared fallback for that
    situation; its own `ABORTED` to its router, if it is a revenue sub-build that cannot
@@ -681,50 +761,69 @@ population* is caught by the software router before it dispatches the ARPU build
 
 ## Step 5 — Final QC and correction pass
 
-After all five sections are built, run the **unit audit** defined in **Rule 6** of
-`../_common/revelata-excel-units-and-scale.md` across the finished workbook. Run it **in
-code**, not by reading the sheet: all of checks 1–5 are mechanically computable, and
+After all five sections are built, act on the **unit audit** defined in **Rule 6** of
+`../_common/revelata-excel-units-and-scale.md` across the finished workbook. The audit
+is the server's and runs on every render; Step 5 reads the last response. It is never
+replaced by a by-eye pass: all of checks 1–5 are mechanically computable, and
 a by-eye pass is how unit defects reach delivery in the first place.
 
-This step runs **once, at the end**, because the checks that matter most are
-cross-section: a sub-skill cannot see what display scale a sibling section chose.
+The checks that matter most are cross-section: a sub-skill cannot see what display
+scale a sibling section chose. The response that counts is therefore one rendered with
+every section present.
 
-### 5.1 — Run the audit
+### 5.1 — Read the audit
 
-Run `scripts/audit.py` against the recalculated workbook, naming every stage file the
-build ran (the files `BUILD_LOG.md` records, in build order):
+The last stage's `render_model` response, rendered with `file: true`, is the audit. The
+stage files it audits are the `stage` paths of the stage outputs (the files
+`BUILD_LOG.md` records, in build order), so no stage file the build ran is left out.
 
-```
-python3 scripts/audit.py <workbook> --last-hist-col <letter of N> --stages <stage file> <stage file> …
-```
-
-It evaluates Rule 6 checks 1–5 over every row of the data region (Col E onward), for
-every section, and prints the stored and displayed `Total Revenue` for check 6, which
-needs one lookup against the cited filing. With `--stages` it also runs three checks
-against the stage files' own row tables:
+Its `findings` cover Rule 6 checks 1–5 over every row of the data region (Col E onward),
+for every section; its `magnitude` field is check 6, the stored and displayed
+`Total Revenue`, which needs one lookup against the cited filing. The audit also runs
+these checks, the first against the stage files' own row tables:
 
 - **7 row presence** — every row a stage specifies with a `Lays when` that holds on this
   sheet (the vocabulary above) exists in that stage's section, and a required row whose
   historical cells are all dashes counts as missing unless its value is
-  `ALWAYS_DASHES_OK`. The audit prints the stage list and the required set it derived,
-  so an omitted stage file is visible in the output.
+  `ALWAYS_DASHES_OK`. The response's `flags` are the flag values the conditions were
+  evaluated with.
 - **8 memo content** — every row whose label ends `(must = 0)` reads zero within
   rounding in every historical column, and every `(must ≈ 0)` row within half a
-  percent of that column's `Total Revenue`.
+  percent of that column's `Total Revenue`. Only numbers in the historical columns
+  are read: a dash is skipped, not read as zero, and the projection columns are not
+  checked, so a memo that is wrong only in the projection columns, or that holds
+  only dashes, raises no finding from this check.
 - **9 margin reads** — `Gross margin` equals gross profit over revenue and
   `Operating margin` equals operating income over revenue in the last historical column.
 - **10 vocabulary** — no Notes row and no cell comment contains a section number, a
   route, case, mode, tier, layout or approach name, a driver color, or skill vocabulary
-  such as contract row, spine or hand-back (Build mechanics, "Three places"). Runs with
-  or without `--stages`.
+  such as contract row, spine or hand-back (Build mechanics, "Three places").
 - **11 header rows** — a row with a label, no Col D tag and no value or formula in any
-  period cell is a header: its period cells must be empty, never dashes, and its label
-  bold and underlined (styling contract). A data row that is empty in a period shows a
-  dash and carries a tag. Runs with or without `--stages`.
+  period cell is a header: its period cells must be empty, never dashes. A data row
+  that is empty in a period shows a dash and carries a tag.
+
+Each finding names its check in its `check` field: `1 tag`, `2 General`, `3 family`,
+`4 scale const`, `5 dimensional`, `7 presence`, `8 memo`, `9 margin`, `10 vocabulary`,
+`11 header`, and `indent` (a label with leading whitespace).
+
+What each part of a response calls for. The first two rows hold for every render; the
+rest are Step 5's, once every stage has run (a running stage clears its own findings
+as Build mechanics says, "Every stage ends in a render"):
+
+| The response carries | Action |
+|---|---|
+| `ok: false` | Nothing was rendered. Fix what the error's code names (the owning stage's rows; `model.json` for a timeline or version error; a `stage` path for `UNKNOWN_STAGE`) and render again. A version error is never fixed by writing another version: stop, and tell the user the plugin version this build carries and the versions the server supports, which the error's message lists, so they know which plugin version to install. For `INTERNAL`, do what its message says: undo or rewrite what changed since the last render that succeeded, and where none succeeded, stop and tell the user. |
+| `cell_errors` | The zero-formula-errors rule. No file is produced while any remain. Fix the formula in the owning stage's output and render again, before looking at the findings. |
+| findings for checks 1 to 5, 10, 11, `indent` | Report them (5.2), then correct within scope (5.3) and render again. |
+| findings for checks 7 or 8 | Never corrected in place: re-run the owning stage (5.3). |
+| a finding for check 9 | A modeling defect. Leave it in place and surface it in the report (5.4). |
+| `magnitude` | Compare the figure against the filing. |
+| no findings, or only items recorded as unresolved | Report and deliver (5.4). |
 
 ### 5.2 — Report findings before changing anything
 
-Emit a findings table:
+Emit the response's `findings` as a table (`Row` is the finding's `key`, blank where it
+has none):
 
 | Row | Col C label | Check | Observed | Expected |
 |---|---|---|---|---|
@@ -733,10 +832,13 @@ If the audit is clean, say so explicitly — do not pass over it in silence.
 
 ### 5.3 — Correct, within scope
 
-**Fix only:** missing or malformed Col D tags; wrong or missing number formats;
+**Fix only**, and always in the owning stage's output: missing or malformed Col D tags;
 `General`-format cells in the data region; display scales inconsistent within a
-family; and scale constants in formulas — fixed by correcting the **stored value**
-per Rule 1 and then deleting the constant, never by adjusting the constant.
+family; a Notes line's or a comment's wording; a label with leading whitespace; a
+header carrying dashes; and scale constants in formulas — fixed by correcting the
+**stored value** per Rule 1 and then deleting the constant, never by adjusting the
+constant. A number format is never set by hand: the format follows the tag, so a
+format finding is corrected through the tag.
 
 **Do not:** restructure rows, add or remove line items, change modeling drivers, or
 revisit any routing or classification decision. If a finding cannot be corrected
@@ -746,37 +848,40 @@ A **row-presence** or **memo-content** finding (checks 7 and 8) is never correct
 here: it means a stage did not lay a row its own text specifies, or laid one that does
 not foot. Re-run the owning stage from its file against the rows that now exist, as
 Step 4.2 re-runs an owner, then re-run every later stage in build order and render
-again. A stage that cannot lay the row returns `RE-ENTRY FAILURE` naming it and its
-reason. The build does **not** stop: record the finding and the reason in
-`BUILD_LOG.md`, carry both into the report (5.4) as an unresolved finding, and finish.
+again, with `file: true`. A stage that cannot lay the row returns `RE-ENTRY FAILURE`
+naming it and its reason. The build does **not** stop: record the finding and the
+reason in `BUILD_LOG.md`, carry both into the report (5.4) as an unresolved finding,
+and finish.
 A reason of the form "my own text omits this row for this case" is a `Lays when`
 defect in that file's row table — report it as a skill-text issue, not as a model
-defect.
+defect. A row-presence finding that a `Lays when` value is outside the vocabulary is
+a skill-text issue too.
 
 **Never edit a stored value to make a check pass.** A stored number that disagrees
 with the filing is a data problem, not a formatting one — report it.
 
-### 5.4 — Re-run, then report
+### 5.4 — Render again, then report and deliver
 
-Re-run the audit until checks 1–11 return zero findings, or only the findings recorded
-as unresolved under 5.3. Then report to the user: what was corrected, any unresolved
-finding with the owner's reason, and any judgment items needing their call — for example a bare
+Render again, with `file: true`, until `cell_errors` is empty and checks 1–11 return
+zero findings, or only the findings recorded as unresolved under 5.3. If the last
+stage's render already met that, it is the delivered render and no further call is
+made. Then report to the user: what was corrected, any unresolved finding with the
+owner's reason, and any judgment items needing their call — for example a bare
 `(%)` whose denominator is not clear from its row label, or a family whose
 conventional display scale is genuinely debatable.
+
+**Deliver the workbook of that render.** Its response carries `download`. Where there
+is a file system, fetch the file from `download.url` into the user's workspace folder
+under `filename` and report the saved path, as a link where the runtime offers one.
+Where there is none, or the fetch fails, give the user the link and say when it stops
+working (`download.expires_at`). Record the render's `renderer_version` in `BUILD_LOG.md`.
 
 ## Notes
 
 - **Derived cells must be live `=` formulas** wherever sub-skills compute values
-  (margins, totals, imputed quarters) — never hardcoded results. This is enforced
+  (margins, totals, ratios) — never hardcoded results. This is enforced
   per section but the orchestrator should remind the user the model is built to
   recalc.
-- If the user only wants **one** section (e.g. just a revenue build), you may
-  skip the **workbook scaffolding** (Step 2) — but **still do Step 1 (resolve the
-  company and classify its industry) and Step 3 (discover the full KPI inventory
-  via `list_kpis`)** before routing. The KPI discovery always runs first so the single sub-skill receives
-  the same shared KPI inventory; only the scaffold is skipped. Then route straight
-  to that section's sub-skill, passing it the `company_id`, company name, and the
-  shared inventory (or use the `kpi` skill for a raw pull).
 - **Supported industries are restaurant, retail and software; there is no generic
   build.** Adding an industry means four things, all of them: a criterion in
   `industry-classification/`, a revenue build under `revenue/`, a cost build under

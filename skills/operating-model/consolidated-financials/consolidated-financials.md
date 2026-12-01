@@ -4,7 +4,7 @@ description: >
   Builds the CONSOLIDATED FINANCIALS summary section of an operating-model
   workbook for a US public company. Invoked by the `operating-model` orchestrator
   AFTER the REVENUE, DEPRECIATION SCHEDULE, and COSTS sections are fully built;
-  receives the resolved `company_id`, official company name, workbook path (with
+  receives the resolved `company_id`, official company name, the build directory (with
   those three sections already laid down), the shared KPI inventory, and the
   industry determination.
   Unlike the revenue/costs routers, this skill performs the build itself — it does
@@ -19,8 +19,8 @@ description: >
   subtotal rows (Costs) already in the workbook; an Operating Income segment is
   shown only when that segment exists in BOTH Revenue and Costs. It makes no
   deepKPI calls at all; the §4 check that nothing sits between the built costs and
-  Operating Income / EBIT reads the shared inventory already in hand. Format
-  per ../../_common/revelata-excel-styling-rules.md.
+  Operating Income / EBIT reads the shared inventory already in hand. Composes
+  rows for `render_model`.
 ---
 
 # consolidated-financials (summary-table builder)
@@ -28,7 +28,7 @@ description: >
 This sub-skill is part of the `operating-model` system and owns the
 **CONSOLIDATED FINANCIALS** section. **It is a builder, not a router.** Where
 `revenue/revenue.md` and `costs/costs.md` only classify and hand off, this file
-**writes the workbook itself** — it lays down a compact summary income statement
+**builds its section itself** — it lays down a compact summary income statement
 beneath the `CONSOLIDATED FINANCIALS` ALL-CAPS header.
 
 The section is a **summary roll-up of work that already exists in the workbook.**
@@ -62,12 +62,12 @@ control — do not build the consolidated financials out of order.
 
 > **Note on build order versus sheet order.** The depreciation schedule sits
 > **below** this section on the sheet but is built **before** it (orchestrator Step
-> 4, item 2); the renderer places each section under its scaffold header whenever it
+> 4, item 2); the renderer places each section under its section header whenever it
 > is built (`../SKILL.md`, "Build mechanics"). Only NET WORKING CAPITAL (item 5) is
 > built after this section.
 
 **Inputs expected from the orchestrator:** resolved `company_id`, official company
-name, the path to the workbook (with the REVENUE, DEPRECIATION SCHEDULE, and COSTS sections already
+name, the build directory (`model.json` and the stage outputs, with the REVENUE, DEPRECIATION SCHEDULE, and COSTS sections already
 built), the **shared KPI inventory**, and the **industry determination**.
 
 **Data source:** deepKPI only — see `../../_common/data-source-rules.md`. On failure,
@@ -75,10 +75,10 @@ follow `../../_common/connection-failure.md`. This build makes **no** deepKPI ca
 of any kind — not `search_kpis`, not `list_kpis`, and no filing read; the §4 check
 uses the shared inventory already in hand.
 
-**Formatting:** follow `../../_common/revelata-excel-styling-rules.md` and build with
-the **xlsx** skill. All conventions there apply, **except** the time scope and
-column layout, which this section **matches to the REVENUE / COSTS build** (next
-section).
+**Rows and rendering:** this section composes rows for `render_model`
+(`../render-tool.md`), and the server styles the sheet per
+`../../_common/revelata-excel-styling-rules.md`. The time scope and column layout
+**match the REVENUE / COSTS build** (next section).
 
 **Number format and units:** storage, the number-format strings, and the tag grammar
 come from `../../_common/revelata-excel-units-and-scale.md`, and every row's family
@@ -94,29 +94,24 @@ no scale decision of its own.
 
 ## Time scope and columns (match the REVENUE / COSTS build)
 
-This rule **overrides** the corresponding conventions in
-`../../_common/revelata-excel-styling-rules.md`:
-
 - **Use the exact period columns the REVENUE and COSTS sections already used.**
   Every consolidated line must sit in the **same columns** as the source rows it
   references, so each reference lines up. In practice the restaurant builds use
-  the **four most recent fiscal years**, annual columns only; if the upstream
-  builds carried a quarterly block, mirror it exactly (annual block, blank
-  separator, quarterly block). Do **not** introduce a different timeline and do
-  **not** add periods the upstream builds did not lay down. (The full intended
-  horizon is the canonical **Model timeline** in the orchestrator `../SKILL.md` —
-  the four historical fiscal years plus the five projection years, `N+1 … N+5`,
-  after the last historical year; this section mirrors whatever portion of that
-  timeline the upstream builds have laid down.)
+  the **four most recent fiscal years**, annual columns only. Do **not** introduce
+  a different timeline and do **not** add periods the upstream builds did not lay
+  down. (The full intended horizon is the canonical **Model timeline** in the
+  orchestrator `../SKILL.md` — the four historical fiscal years plus the five
+  projection years, `N+1 … N+5`, after the last historical year; this section
+  mirrors whatever portion of that timeline the upstream builds have laid down.)
 - **Never re-enter a number that already exists above.** Because every figure here
   is a reference, there are **no green deepKPI input cells in this section** — the
   green, hyperlinked provenance cells live in the REVENUE and COSTS sections. Every
-  cell this build writes is a **black live `=` formula** (see §8 styling).
+  cell this build writes is a **black live `=` formula** (see §8).
 
 > This build is authored section by section. The sections present here — §1
 > segment discovery, §2 the Revenue subtable, §3 the Cost subtable, §4 the
 > nothing-in-between check, §5 the Operating Income subtable, §6
-> Depreciation & Amortization, §7 EBITDA, §8 layout / styling, §9 quality checks,
+> Depreciation & Amortization, §7 EBITDA, §8 layout, §9 quality checks,
 > §10 a worked example, §11 the projection layer (carry the formulas forward), and
 > §12 the downstream handoff — are the implemented scope. Do **not** build or add any
 > information outside the sections present here (e.g. do not extend the table down to
@@ -126,13 +121,13 @@ This rule **overrides** the corresponding conventions in
 
 ## The target layout
 
-The sheet shape beneath the `CONSOLIDATED FINANCIALS` ALL-CAPS header the scaffold
-already placed. Blank lines are the one-row spacers between blocks. Each block's rows,
-Col D tags, formatting and formulas are specified **once, in its own section** — build
+The sheet shape beneath the `CONSOLIDATED FINANCIALS` ALL-CAPS header, which the server
+lays. Blank lines are the one-row spacers between blocks. Each block's rows,
+Col D tags, row kinds and formulas are specified **once, in its own section** — build
 from there.
 
 ```
-CONSOLIDATED FINANCIALS                       ← ALL-CAPS section header, already in the scaffold
+CONSOLIDATED FINANCIALS                       ← ALL-CAPS section header, laid by the server
 
   Revenue                                     ← block sub-header · rows in §2
     [segment lines, Total Revenue, foot memo — §2]
@@ -153,7 +148,7 @@ CONSOLIDATED FINANCIALS                       ← ALL-CAPS section header, alrea
 **Reading the layout above, the row maps in §2–§7 and the §10 example.** Each row's
 annotation has two columns, left to right: the **Col D units tag in parentheses** —
 `(USD in <scale>)` means the contract's Rule 2 sets the money scale — and the note in
-**square brackets**: `[FORMULA = …]` for the cell formula, plus any styling (`SUM-BAR`,
+**square brackets**: `[FORMULA = …]` for the cell formula, plus any row-kind marker (`SUM-BAR`,
 `italic`). Block sub-headers carry no tag.
 
 The `<each revenue segment>` / `<each cost segment>` rows in §2 and §3 are
@@ -161,27 +156,20 @@ The `<each revenue segment>` / `<each cost segment>` rows in §2 and §3 are
 from the revenue and cost tables already in the workbook. A block may have **zero**
 segment lines (consolidated-only), exactly **one**, or **several**.
 
-**Formatting beyond the Col D units tag is not specified here — follow the workbook's
-existing conventions.** Style every row exactly the way the **REVENUE and COSTS
-sections** style their own sub-headers, sub-items, and subtotals, per
-`../../_common/revelata-excel-styling-rules.md`, so the summary reads as a continuation
-of the same workbook. Concretely: the block sub-headers (`Revenue`, `Cost`, `Operating
-Income`, `Depreciation & Amortization`, `EBITDA`) are **bold, underlined, size 12,
-indented once** — the one sub-header treatment the styling contract gives every
-section; segment lines are **sub-items** indented like the
-cost lines beneath those sub-headers; and each **total** is styled like `Total operating
-expenses` in the cost build (bold, a single thin top border across the data columns —
-the sum bar). Every total is a **live `= SUM(...)`** (or the equivalent live formula in
-§5.3 / §7), never a hardcoded number. Beyond that added underline on the block
-sub-headers, do not invent a bespoke indent / bold / underline scheme for this section —
-otherwise mirror what is already on the sheet. The full styling spec is in §8.
+**This section lays the same kinds of row as the REVENUE and COSTS sections, and no
+others.** `Revenue`, `Cost`, `Operating Income`,
+`Depreciation & Amortization` and `EBITDA` are the block **sub-headers**, **indented
+once**; segment lines are the **items** beneath those sub-headers; and each **total**
+is bold, with the sum bar. Every total is a **live
+`= SUM(...)`** (or the equivalent live formula in
+§5.3 / §7), never a hardcoded number. §8 lists the row kinds in full.
 
 ---
 
-## Section 1 — Discover the segments (read the workbook, do not pull KPIs)
+## Section 1 — Discover the segments (read the earlier stage outputs, do not pull KPIs)
 
 This first section writes nothing. It reads the **REVENUE** and **COSTS** sections
-already in the workbook, the cost build's hand-back report (which path it ran) and the
+already laid (the earlier stage outputs and the latest `values`), the cost build's hand-back report (which path it ran) and the
 revenue build's hand-back report (its **segment map**, `../SKILL.md` "The segment
 map") to determine the segment lines for each subtable. **Do not call `search_kpis` /
 `list_kpis`** — the answer is already on the sheet and in the hand-backs.
@@ -254,8 +242,8 @@ segment** — that is expected and handled in §3 / §5.
 ### 1.3 — State the segment sets before writing
 
 Before laying any rows, record in `BUILD_LOG.md` — one line each — the **revenue
-segment set** and the **cost segment set** you read off the workbook, citing the
-source rows. The segment rows themselves show the result on the sheet; the log
+segment set** and the **cost segment set** you read from the earlier stage outputs,
+citing the source rows. The segment rows themselves show the result on the sheet; the log
 keeps what was read and from where, and drives the Operating Income lines (§5).
 Example:
 
@@ -276,12 +264,12 @@ Lay the Revenue block directly beneath the `CONSOLIDATED FINANCIALS` ALL-CAPS
 header:
 
 ```
-  Revenue                                                      [sub-header — bold, size 12, indent once, underlined; §8]
+  Revenue                                                      [sub-header — indent once; §8]
     <Revenue Segment A>                     (USD in <scale>)   [FORMULA = ref to that segment's revenue row, or SUM of its rows per the segment map]
     <Revenue Segment B>                     (USD in <scale>)   [FORMULA = same]
     …                                       (USD in <scale>)   [one row per revenue segment from §1.1]
     Other Revenue (unallocated)             (USD in <scale>)   [segment path only, when the map leaves revenue unassigned: FORMULA = SUM of the unassigned rows]
-    Total Revenue                           (USD in <scale>)   [FORMULA = SUM(segments above); SUM-BAR]
+    Total Revenue                           (USD in <scale>)   [FORMULA = SUM(segments above); bold, SUM-BAR]
     Memo: Total Revenue − revenue build (must = 0)  (USD in <scale>)  [FORMULA = Total Revenue − revenue build's Total Revenue; italic; must be 0 — §9]
 ```
 
@@ -312,11 +300,11 @@ header:
 Lay the Cost block beneath the Revenue block (one blank spacer row between):
 
 ```
-  Cost                                                         [sub-header — bold, size 12, indent once, underlined; §8]
+  Cost                                                         [sub-header — indent once; §8]
     <Cost Segment A>                        (USD in <scale>)   [FORMULA = ref to that segment's cost subtotal]
     <Cost Segment B>                        (USD in <scale>)   [FORMULA = ref to that segment's cost subtotal]
     …                                       (USD in <scale>)   [one row per cost segment from §1.2]
-    Total Costs                             (USD in <scale>)   [FORMULA = SUM(segments above); SUM-BAR]
+    Total Costs                             (USD in <scale>)   [FORMULA = SUM(segments above); bold, SUM-BAR]
     Memo: Total Costs − cost build (must = 0)  (USD in <scale>)  [FORMULA = Total Costs − cost build's Total Costs and Expenses; italic; must be 0 — §9]
 ```
 
@@ -407,10 +395,10 @@ Lay the Operating Income block beneath the Cost subtable (or beneath the Additio
 Costs block, if §4 built one):
 
 ```
-  Operating Income                                             [sub-header — bold, size 12, indent once, underlined; §8]
+  Operating Income                                             [sub-header — indent once; §8]
     <Cost segment>                          (USD in <scale>)   [FORMULA = that segment's revenue line (§2) − that segment's cost line (§3)]
     …                                       (USD in <scale>)   [one row per cost segment that has revenue — see rule]
-    Total Operating Income                  (USD in <scale>)   [FORMULA — see §5.3; SUM-BAR]
+    Total Operating Income                  (USD in <scale>)   [FORMULA — see §5.3; bold, SUM-BAR]
     Memo: Total Operating Income − cost build (must = 0)  (USD in <scale>)  [FORMULA = Total Operating Income − cost build's Operating Income (modeled); italic; must be 0 — §5.3]
 ```
 
@@ -445,7 +433,7 @@ get no Operating Income line.
   its cost reference — a black live formula.
 - Mind the **sign convention** chosen in §3 (costs positive → subtract).
 
-### 5.3 — `Total Operating Income` (the sum line)
+### 5.3 — `Total Operating Income` (the sum-bar row)
 
 `Total Operating Income` is a **live formula**, never hardcoded. Build it so it
 both **foots to the components** and **ties to the cost build**:
@@ -458,7 +446,7 @@ both **foots to the components** and **ties to the cost build**:
   line — which is exactly why the totals-based formula above is preferred (it
   captures everything, including unmatched segments, automatically).
 
-Add a hidden/italic memo check `= <Total Operating Income> − <cost build's
+Add an italic memo check `= <Total Operating Income> − <cost build's
 Operating Income (modeled), this col>` that must be **0** every period (§9).
 
 ---
@@ -474,8 +462,8 @@ intangibles` — the lines the cost hand-back report lists as held flat, schedul
 In the common case there are none and the block is one row:
 
 ```
-  Depreciation & Amortization                                  [sub-header — bold, size 12, indent once, underlined; §8]
-    Total Depreciation & Amortization       (USD in <scale>)   [FORMULA = the schedule's row; SUM-BAR]
+  Depreciation & Amortization                                  [sub-header — indent once; §8]
+    Total Depreciation & Amortization       (USD in <scale>)   [FORMULA = the schedule's row; bold, SUM-BAR]
 ```
 
 When component lines exist, lay the schedule's figure and each component as visible
@@ -486,7 +474,7 @@ followable:
   Depreciation & Amortization                                  [sub-header]
     <issuer's D&A caption>                  (USD in <scale>)   [FORMULA = the schedule's row, every column]
     <component line caption>                (USD in <scale>)   [FORMULA = the cost build's line, every column; one row per listed line]
-    Total Depreciation & Amortization       (USD in <scale>)   [FORMULA = SUM(rows above); SUM-BAR]
+    Total Depreciation & Amortization       (USD in <scale>)   [FORMULA = SUM(rows above); bold, SUM-BAR]
 ```
 
 | Row (Col C label) | Lays when | Units (Col D) | Cell, every period column | Comment on the Col C label cell |
@@ -505,7 +493,7 @@ followable:
   is embedded in cost of sales and SG&A — stays inside `Total Costs and Expenses`.
   Only the **component** lines the hand-back lists are referenced, because the
   schedule's figure does not contain them; a build with none is unchanged.
-- The label is a bold sum line per the framework.
+- The row is bold, with the sum bar.
 
 ---
 
@@ -515,8 +503,8 @@ Lay the EBITDA block last. Again, no segment lines — a block sub-header and a
 single total:
 
 ```
-  EBITDA                                                       [sub-header — bold, size 12, indent once, underlined; §8]
-    Total EBITDA                            (USD in <scale>)   [FORMULA; SUM-BAR]
+  EBITDA                                                       [sub-header — indent once; §8]
+    Total EBITDA                            (USD in <scale>)   [FORMULA; bold, SUM-BAR]
 ```
 
 | Row (Col C label) | Lays when | Units (Col D) | Cell, every period column | Comment on the Col C label cell |
@@ -551,9 +539,9 @@ is outside the model's scope.
 **One rule for every item.** For each such item, lay `Guidance: <item>`: the guided
 figure for `N+1` as a **visible input** in the guided item's own units — a level in
 `(USD in <scale>)`, a margin, rate or growth in `(%)`, a count in `(units)` — a red
-constant in the `N+1` cell, hyperlinked to the exhibit, written per cell with
-`drv(value, note, url)` (not `drivers_fixed()`, which would carry the figure into
-every later year), a dash in every other column. Where the model has a row on the
+constant in the `N+1` cell, hyperlinked to the exhibit, written as one `driver` cell
+(its value, `note` and `url`) and never with a `projrule`, which would carry the figure into
+every later year; a dash in every other column. Where the model has a row on the
 **same scope and basis**, lay `Memo: modeled − guided <item>` beneath it: `= <the
 model's row, N+1> − <Guidance: <item>, N+1>` in the same units, a dash elsewhere; for
 a guide stated as growth, the model side is the row's YoY change, `= <row, N+1> ÷
@@ -568,7 +556,7 @@ A guided figure is **never typed inside a formula**: a margin guide is a `(%)` i
 compared with the model's margin row, not a dollar figure computed from it.
 
 ```
-  Guidance check                                               [sub-header — bold, size 12, indent once, underlined; §8]
+  Guidance check                                               [sub-header — indent once; §8]
     Adjusted EBITDA (issuer basis)          (USD in <scale>)   [only when the issuer guides adjusted EBITDA; FORMULA every column]
     Guidance: <item>                        (the item's units) [one per guided item no driver took: visible input in the N+1 column only, hyperlinked to the exhibit; dash elsewhere]
     Memo: modeled − guided <item>           (the item's units) [only where the model has a row on the same scope and basis; FORMULA in the N+1 column only; italic; visible]
@@ -578,7 +566,7 @@ compared with the model's margin row, not a dollar figure computed from it.
 | Row (Col C label) | Lays when | Units (Col D) | Cell | Comment on the Col C label cell |
 |---|---|---|---|---|
 | `Adjusted EBITDA (issuer basis)` | DATA_DEPENDENT | `(USD in <scale>)` | laid **only when the guidance table carries an adjusted EBITDA level or margin**; `= <Total EBITDA, this col> + SUM(<each cost line the cost build's hand-back lists as excluded from the issuer's adjusted measure>, this col)`, the lines with the sign the cost block carries (a charge positive, a gain negative); `= <Total EBITDA, this col>` when the list is empty | `"EBITDA on the issuer's adjusted definition: Total EBITDA plus the lines the issuer excludes (<list>). Historical columns tie to the reported adjusted EBITDA where the issuer publishes one; forward, the excluded lines are carried at zero, so this equals Total EBITDA."` |
-| `Guidance: <item>` — one per guided item for `N+1` that no driver took, named as the model row where one exists (`Total Revenue`, or `Net Sales` when the issuer guides net sales; `<Segment>` or `<Brand>`; `Operating margin`; `Gross margin`; `Adjusted EBITDA`; `Total Costs and Expenses`; `Total Depreciation & Amortization`) and otherwise in the issuer's words (`Comparable sales growth`, `Net new restaurants`) | DATA_DEPENDENT | the guided item's units: `(USD in <scale>)` for a level, `(%)` for a margin, rate or growth, `(units)` for a count | `N+1` only: the guide's midpoint (the stated figure for "at least" / "approximately", per `guidance.md`), a red constant written per cell with `drv(value, note, url)` hyperlinked to the exhibit; a margin or growth guide is the rate itself, never multiplied into dollars; dash in every other column | `"Issuer guidance for FY<N+1>: <verbatim>. Midpoint of <low> to <high>. <basis>."` For an adjusted operating margin add: `"Compared with the modeled operating margin: forward, the lines the issuer excludes are carried at zero, so the two coincide."` Where no memo follows add: `"No modeled row on this basis; shown for reference."` |
+| `Guidance: <item>` — one per guided item for `N+1` that no driver took, named as the model row where one exists (`Total Revenue`, or `Net Sales` when the issuer guides net sales; `<Segment>` or `<Brand>`; `Operating margin`; `Gross margin`; `Adjusted EBITDA`; `Total Costs and Expenses`; `Total Depreciation & Amortization`) and otherwise in the issuer's words (`Comparable sales growth`, `Net new restaurants`) | DATA_DEPENDENT | the guided item's units: `(USD in <scale>)` for a level, `(%)` for a margin, rate or growth, `(units)` for a count | `N+1` only: the guide's midpoint (the stated figure for "at least" / "approximately", per `guidance.md`), a red constant written as one `driver` cell (its value, `note` and `url`) hyperlinked to the exhibit; a margin or growth guide is the rate itself, never multiplied into dollars; dash in every other column | `"Issuer guidance for FY<N+1>: <verbatim>. Midpoint of <low> to <high>. <basis>."` For an adjusted operating margin add: `"Compared with the modeled operating margin: forward, the lines the issuer excludes are carried at zero, so the two coincide."` Where no memo follows add: `"No modeled row on this basis; shown for reference."` |
 | `Memo: modeled − guided <item>` *(italic, visible)* | DATA_DEPENDENT | same units as its `Guidance:` row | laid only beneath a `Guidance:` row whose item the model has a row for on the same scope and basis; `N+1` only: `= <the model's row, N+1> − <Guidance: <item>, N+1>` for a level, margin or rate; `= <the model's row, N+1> ÷ <the model's row, N> − 1 − <Guidance: <item>, N+1>` for a growth guide — `Total Revenue` or the revenue build's `Net Sales`; a segment or brand row of this section's Revenue subtable; the cost build's `Operating margin` or `Gross margin`; `Total Depreciation & Amortization`; `Adjusted EBITDA (issuer basis)`, or for a margin guide `= <Adjusted EBITDA (issuer basis), N+1> ÷ <Total Revenue, N+1> − <Guidance: Adjusted EBITDA, N+1>`; the cost build's `Total Costs and Expenses`, or where the guided basis excludes lines the issuer adjusts for, that total less those lines, said in the comment; dash elsewhere | `"Modeled less guided, first projection year. Not a foot: a gap is information for the analyst, who overrides drivers to close it or leaves it as a view."` |
 
 - The memo rows stay **visible**: they are checks against an external figure, like
@@ -594,44 +582,36 @@ compared with the model's margin row, not a dollar figure computed from it.
 
 ---
 
-## Section 8 — Layout and styling (follow the REVENUE / COSTS conventions)
+## Section 8 — Layout (follow the REVENUE / COSTS conventions)
 
-This section introduces **no formatting scheme of its own.** Style every row the
-way the REVENUE and COSTS sections already style theirs, per
-`../../_common/revelata-excel-styling-rules.md`, so the consolidated summary reads as a
-continuation of the same workbook rather than a differently-formatted block. Match
-the upstream sections; aside from underlining the block sub-headers (below), do not
-invent a bespoke indent / bold / underline scheme.
+This section introduces **no row kinds of its own.** Its rows are sub-headers, items
+and totals, the kinds the REVENUE and COSTS sections already lay, so the consolidated
+summary reads as a continuation of the same workbook.
 
-- **`CONSOLIDATED FINANCIALS` ALL-CAPS header** — already in the scaffold (bold,
-  underlined, size 16, like the other section headers). Leave it as is.
-- **Block sub-headers** (`Revenue`, `Cost`, `Operating Income`, `Depreciation &
-  Amortization`, `EBITDA`) — **bold, size 12, indented once, and underlined**: the
-  sub-header treatment the styling contract gives every section. Do not apply the
-  big ALL-CAPS-header look (size 16).
-- **Segment lines** — **sub-items** under their sub-header, indented exactly the way
-  the cost lines sit under `Consolidated Costs` in the cost build (the styling
-  rules' sub-item indent). Plain font; the segment's display label exactly as it
-  reads in the source section.
+- **`CONSOLIDATED FINANCIALS` ALL-CAPS header** — laid by the server, like the other
+  section headers; this build lays no row for it.
+- **Block sub-headers** — `Revenue`, `Cost`, `Operating Income`, `Depreciation &
+  Amortization` and `EBITDA`, each **indented once**.
+- **Segment lines** — **items** under their sub-header, the way
+  the cost lines sit under `Consolidated Costs` in the cost build; the segment's
+  display label exactly as it reads in the source section.
 - **Total rows** (`Total Revenue`, `Total Costs`, `Total Operating Income`, `Total
-  Depreciation & Amortization`, `Total EBITDA`) — style them
-  the way the cost build styles `Total Costs and Expenses`: bold, with a **single thin
-  top border** across the data columns (the sum bar) — never a double line, never a
-  bottom border on the row above.
+  Depreciation & Amortization`, `Total EBITDA`) — bold, with the sum bar, like the
+  cost build's `Total Costs and Expenses`.
 - **Every total is a live `= SUM(...)`** (or the equivalent live formula in §5.3 /
-  §7) — never a typed constant, and every total carries its sum line.
+  §7) — never a typed constant, and every total carries its sum bar.
 - **All data cells are black live `=` formulas.** There are **no green deepKPI
   input cells** in this section (it references; it does not source).
-- **Spacing, number format, font, dashes, and period columns** — match the upstream
-  sections exactly (one blank spacer row between blocks; same columns per the "Time
-  scope and columns" rule above). Col D units tags follow the **Number format and
-  units** paragraph under "Prerequisite — REVENUE, DEPRECIATION SCHEDULE, and COSTS must be built first".
+- **Spacing and period columns** — one blank spacer row between blocks, and the same
+  columns as the upstream sections (the "Time scope and columns" rule above). Col D
+  units tags follow the **Number format and units** paragraph under "Prerequisite —
+  REVENUE, DEPRECIATION SCHEDULE, and COSTS must be built first".
 
 ---
 
 ## Section 9 — Quality checks and the foot
 
-Verify with **live formulas in the workbook** (not by eye) before declaring done:
+Verify from the latest `render_model` response (`values`, `findings`) and the stage output (not by eye) before declaring done:
 
 - **Revenue foot.** `Total Revenue` (this section) = the revenue build's reported
   `Total Revenue`, every period. (By construction when segments are the revenue
@@ -653,8 +633,8 @@ Verify with **live formulas in the workbook** (not by eye) before declaring done
 - **EBITDA identity.** `Total EBITDA = Total Operating Income + Total D&A`, every
   period.
 - **No hardcodes.** Every cell in the section is a live formula referencing the
-  REVENUE / COSTS rows (or, for §4, a referenced input). Recalculate the workbook
-  (LibreOffice / the xlsx skill's `recalc.py`) and confirm **zero formula errors**
+  REVENUE / COSTS rows (or, for §4, a referenced input). Call `render_model`
+  and confirm `cell_errors` is empty (**zero formula errors**)
   and that all foot-check memos are 0.
 
 ---
@@ -790,14 +770,14 @@ build.
       columns.
 - [ ] **Foot-check memos (§9) carried forward** and evaluate to **0** in every
       projected period where the upstream is consistent.
-- [ ] After recalculation, **zero formula errors**; the historical columns and §9
+- [ ] `render_model` returns empty `cell_errors` (**zero formula errors**); the historical columns and §9
       checks are unchanged.
 
 ---
 
 ## Section 12 — Downstream handoff
 
-After the consolidated financials are laid down, recalculated, and the foot checks
+After the consolidated financials are laid down, rendered, and the foot checks
 pass:
 
 - Confirm **zero formula errors** and that the Revenue, Cost, and Operating Income
@@ -822,7 +802,7 @@ their respective skills.*
 ## Dependencies — rows this build references but does not lay
 
 Per `../SKILL.md` Step 4.2: this build may report a row as missing upstream only if it is
-listed here, its condition evaluates true, and no row in the owner's module matches it.
+listed here, its condition evaluates true, and no row in the owner's stage output matches it.
 Condition false means the fallback, not a finding.
 
 | Row (as referenced here) | Owner | Exists when | Fallback when the condition is false |

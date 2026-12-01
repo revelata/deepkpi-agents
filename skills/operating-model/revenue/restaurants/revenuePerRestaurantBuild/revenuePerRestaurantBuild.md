@@ -10,7 +10,7 @@ description: >
   `locationBuild/locationBuild.md` before this build runs, so this build is
   responsible only for the revenue lines and references the EOP counts already in
   the workbook. Receives the resolved `company_id`, official company name,
-  workbook path, and the shared KPI inventory; builds the revenue model beneath
+  the build directory, and the shared KPI inventory; builds the revenue model beneath
   the `REVENUE` ALL-CAPS header. The build decomposes reported total revenue into
   two modeled components plus a plug: Revenue from Restaurants (revenue per
   restaurant grown by its year-over-year rate, times the EOP restaurant count),
@@ -18,9 +18,8 @@ description: >
   franchised units × franchise comp where the series exist, else its own YoY rate —
   only if franchise revenue is reported), and Other Revenue (the plug that foots the build to
   reported Total Revenue). Pulls series via `search_kpis` from the shared
-  inventory; format per ../../../../_common/revelata-excel-styling-rules.md (one row
-  per series, derived cells as live formulas) EXCEPT for time scope (last 4
-  fiscal years), which this build overrides. For multi-brand parents, it runs the
+  inventory; composes rows for `render_model` (one row per series, derived cells as
+  live formulas); time scope is the last 4 fiscal years. For multi-brand parents, it runs the
   per-brand revenue build for each concept and then a consolidated revenue table.
   Sections: §1 revenue per restaurant, §2 franchise revenue, §3 other + total
   revenue, §4 multi-brand parents + consolidated table, §5 worked example, §6
@@ -44,26 +43,24 @@ This build is responsible only for the **revenue** lines and **references the EO
 counts already present** — it does not rebuild the unit roll-forward.
 
 **Inputs expected from the router:** resolved `company_id`, official company
-name, the path to the scaffold workbook (with the unit roll-forward already laid
-down), the **shared KPI inventory** from the orchestrator, and the router's note
+name, the build directory (`model.json` and the stage outputs, with the unit
+roll-forward already laid down), the **shared KPI inventory** from the orchestrator, and the router's note
 that **revenue and total location count** satisfied the revenue-per-restaurant
 criteria.
 
 **Data source:** deepKPI only — see `../../../../_common/data-source-rules.md`. On
 failure, follow `../../../../_common/connection-failure.md`.
 
-**Formatting:** follow `../../../../_common/revelata-excel-styling-rules.md` and
+**Rows and rendering:** this build composes rows for `render_model`
+(`../../../render-tool.md`), and the server styles the sheet per
+`../../../../_common/revelata-excel-styling-rules.md`. Units and tags follow
 `../../../../_common/revelata-excel-units-and-scale.md` (see "Number format and units"
-in the conventions below) and build with the **xlsx** skill. All conventions there apply
-here — one row per distinct series, deepKPI-sourced values as pale-green hyperlinked
-input cells, and **every** total / derived cell as a live `=` formula (never a hardcoded
-number) — **except** for the **time scope**, which this build overrides per the "Time
-scope" section below.
+in the conventions below). The rows follow these rules: one row per distinct series,
+deepKPI-sourced values as pale-green hyperlinked input cells, and **every** total /
+derived cell as a live `=` formula (never a hardcoded number). The **time scope** is set
+in the "Time scope" section below.
 
-## Time scope (overrides the common styling rules)
-
-This rule **overrides** the corresponding convention in
-`../../../../_common/revelata-excel-styling-rules.md` for this build:
+## Time scope
 
 - **Time scope — historical window = last 4 fiscal years.** Limit the historical
   columns to the **four most recent fiscal years** for which deepKPI has data
@@ -127,10 +124,7 @@ that the location build laid down:
 - **Annual columns.** Total revenue, franchise revenue, and the EOP unit counts
   this build references are reported annually. Use the **same four annual period
   columns** (Col E onward, oldest → newest) the location build uses, so every
-  revenue cell sits directly under the matching unit-count cell. (If the issuer
-  also reports total revenue quarterly and the workbook carries a quarterly
-  block, the standard annual-then-quarterly column ordering from the styling
-  rules applies.)
+  revenue cell sits directly under the matching unit-count cell.
 - **Per brand, then consolidate.** Restaurant revenue is built **one block per
   brand** — the same brand set, in the same order, as the location build's
   concept blocks — then summed into a consolidated subtotal. Franchise revenue
@@ -145,7 +139,7 @@ that the location build laid down:
   this build needs already exists in the workbook (the EOP balances / openings in
   the location roll-forward). Reference those cells with live `=` formulas; never
   hardcode a count or rebuild the unit schedule.
-- **Inputs vs. formulas (unchanged from the styling rules).** Only values taken
+- **Inputs vs. formulas.** Only values taken
   straight from deepKPI (reported total revenue, reported franchise revenue, and
   any base-year lookback) are **input cells** (pale-green fill,
   dark-blue hyperlinked value linked to the filing). **Every other
@@ -183,26 +177,22 @@ that the location build laid down:
   - **Everything else is money, and two rows carry the SUM-BAR.** `Restaurant Revenue`
     (the §1 numerator), `Revenue from Restaurants`, `Revenue from Franchises`, `Other
     Revenue`, `Total Revenue` and the foot memo are all money at the one Rule 2 scale.
-    `Revenue from Restaurants — Total` and `Total Revenue` are totals: bold with a
-    single thin top border across the data columns only, per
-    `../../../../_common/revelata-excel-styling-rules.md`. `Revenue from Restaurants` in
-    §1 is a product, not a total, and carries no bar.
+    `Revenue from Restaurants — Total` and `Total Revenue` are totals, and bold.
+    `Revenue from Restaurants` in §1 is a product, not a total, and carries no bar.
 - **Reading the layout blocks (§1.2, §3.2, §4.1, and the shared block's §2.2 /
   §3.1).** Each row's annotation has two
   columns, left to right: the **Col D units tag in parentheses** — `(USD in <scale>)`
   means the contract's Rule 2 sets the money scale; every other tag is written as it
   goes in the cell — and the note in **square brackets**: `[deepKPI INPUT …]` for a
   pulled value, `[FORMULA …]` for a computed row, `driver` for a projection assumption,
-  plus styling (`SUM-BAR`, `italic`) and whether the row holds values in historical or
+  plus any row-kind marker (`SUM-BAR`, `italic`) and whether the row holds values in historical or
   projection columns only. Brand headers and the `Consolidated Revenue` header carry no
   tag.
 - **Label / comment / spacing discipline (same as the cohort build).** Col C
   labels are **plain descriptive text**; the operand recipe for each formula row
-  goes in a **cell comment on the Col C label cell** (author `Revenue Build`),
-  not in the visible label. Indentation, bold / border, and the
-  one-blank-row-between-blocks rule follow
-  `../../../../_common/revelata-excel-styling-rules.md` exactly as the location
-  build does.
+  goes in a **cell comment on the Col C label cell**,
+  not in the visible label. One blank row separates blocks, as in the location
+  build.
 
 The sub-sections below specify each component cell-by-cell. Build them in order;
 do not add revenue lines outside this framework.
@@ -283,7 +273,7 @@ Lay the rows in this exact order beneath the brand's location block. Row labels
 are plain Col C text; formula recipes go in Col C cell comments.
 
 ```
-<Brand>                                                                           [brand header: bold + underlined, indent 0]
+<Brand>                                                                           [brand header: indent 0]
     Company-Operated EOP Restaurant Count           (locations)                   [FORMULA = ref to the location build's Company-Operated EOP Balance, this brand, same column]
     Restaurant Revenue                              (USD in <scale>)              [deepKPI INPUT — historical only; blank (dash) in projection columns]
     Revenue per Restaurant                          (USD millions per restaurant)  [FORMULA: historical = Restaurant Revenue ÷ count; projection = prior col × (1 + YoY %)]
@@ -329,8 +319,7 @@ are plain Col C text; formula recipes go in Col C cell comments.
       column, a live formula (no hardcodes).
 - [ ] Numerator and denominator are on the **same universe**; units are
       consistent and labeled.
-- [ ] After recalculation (LibreOffice / `recalc.py`), there are **zero formula
-      errors**.
+- [ ] `render_model` returns empty `cell_errors` (**zero formula errors**).
 
 ---
 
@@ -400,7 +389,7 @@ This section closes the build: it adds the **Other Revenue** plug and foots to
 Revenue from Restaurants — Total                    (USD in <scale>)              [FORMULA = SUM(per-brand Revenue from Restaurants rows); bold, SUM-BAR]
 Revenue from Franchises                             (USD in <scale>)              [from §2, or omit if no franchise revenue is reported]
 Other Revenue                                       (USD in <scale>)              [FORMULA plug = Total Revenue − Restaurants − Franchises in history; projection: = the ratio row beneath × (Restaurants + Franchises)]
-  Other Revenue — % of modeled revenue              (% of modeled revenue)        [FORMULA historical = Other Revenue ÷ (Restaurants + Franchises); DRIVER in projection (the default seed: guided, else the latest year, then flat); visible]
+  Other Revenue — % of modeled revenue              (% of modeled revenue)        [italic; FORMULA historical = Other Revenue ÷ (Restaurants + Franchises); DRIVER in projection (the default seed: guided, else the latest year, then flat); visible]
 Total Revenue                                       (USD in <scale>)              [deepKPI INPUT — reported anchor in history; projection: FORMULA = sum of the components; bold, SUM-BAR]
   Memo: components − Total (must = 0)               (USD in <scale>)              [FORMULA check; italic; 0 every period]
 ```
@@ -433,7 +422,7 @@ Total Revenue                                       (USD in <scale>)            
 - [ ] The components **sum to reported Total Revenue exactly** every historical
       period (the foot holds by construction).
 - [ ] A `Memo: components − Total (must = 0)` foot-check row evaluates to **0** in
-      every period after recalculation.
+      every period in the rendered `values`.
 - [ ] Other Revenue is **small and stable** — its `Other Revenue — % of modeled revenue`
       row reads a few percent in every historical year. A large / swinging plug ⇒ investigate the restaurant (universe) or franchise
       lines; break out genuine streams.
@@ -455,11 +444,11 @@ consolidated franchise (§2) and Other / Total (§3) lines.
   <Brand A> — Revenue from Restaurants              (USD in <scale>)              [§1 block]
   <Brand B> — Revenue from Restaurants              (USD in <scale>)              [§1 block]
   …
-  Consolidated Revenue                                                            [section sub-header: bold + underlined, size 12]
+  Consolidated Revenue                                                            [section sub-header]
     Revenue from Restaurants — Total                (USD in <scale>)              [FORMULA = Σ brands; bold, SUM-BAR]
     Revenue from Franchises                         (USD in <scale>)              [§2, consolidated]
     Other Revenue                                   (USD in <scale>)              [§3 plug]
-      Other Revenue — % of modeled revenue          (% of modeled revenue)        [§3 ratio driver]
+      Other Revenue — % of modeled revenue          (% of modeled revenue)        [italic; §3 ratio driver]
     Total Revenue                                   (USD in <scale>)              [deepKPI INPUT — reported, the foot; bold, SUM-BAR]
 ```
 
@@ -505,7 +494,7 @@ pulls every input from deepKPI and lets the formulas compute the lines):
 
 ## Projections (forecast years)
 
-After the **historical** build above (Sections 1 – 5) is laid down, recalculated,
+After the **historical** build above (Sections 1 – 5) is laid down, rendered,
 and footed (the §3 `components − Total (must = 0)` check passes), **extend the
 entire revenue build into the projection window** before the downstream handoff
 (§6). The projection window is the **five fiscal years after the last historical
@@ -516,24 +505,23 @@ stays **annual**. The overwhelming majority of the build simply **drags across a
 formulas**; only a small set of **drivers** per brand are entered as forward
 assumptions.
 
-> This section is the **single source of truth** for projection styling and seeding:
+> This section is the **single source of truth** for projection driver cells and seeding:
 > projection **drivers** use the **red font + dashed-border** convention and the
 > **default seed** (guided, else the latest year, then flat) methodology defined here.
 
-### Driver styling (applies to every projection driver below)
+### Driver cells (applies to every projection driver below)
 
-- **Font color red** — the "estimated / external values"
-  convention in `../../../../_common/revelata-excel-styling-rules.md`.
-- **Dashed box border on all four sides** of the cell (e.g. openpyxl
-  `Side(border_style="dashed")` on `left`, `right`, `top`, `bottom`).
+Every projection driver is laid as a `driver` cell (`../../../render-tool.md`), which the
+renderer shows as a forward assumption:
+
+- **Red, in a dashed box** — the convention for estimated / external values.
 - **No pale-green fill and no hyperlink** — projection drivers are assumptions, not
   deepKPI-sourced actuals.
-- **Exception to the "formulas are black" rule.** A projection driver keeps the red
-  font + dashed border **even though its default value is a live formula** (the
-  seeding formula below). The red/dashed treatment marks it as the intended override
-  point; every **non-driver** projection cell keeps standard formula styling (black
-  font, no fill, no dashed border) — identical to its historical styling, just
-  dragged one column right.
+- **Exception to the "formulas are black" rule.** A projection driver is a `driver`
+  cell **even though its default value is a live formula** (the seeding formula
+  below). The red/dashed look marks it as the intended override point; every
+  **non-driver** projection cell is an ordinary black formula cell, the same kind as
+  its historical cell, dragged one column right.
 
 ### Driver value methodology (the default seed for every driver)
 
@@ -548,7 +536,7 @@ Unless a driver is called out as an exception below, seed each driver cell as:
 - **Each later projection year (`N+2 … N+5`)** — **equal to the `N+1` cell** (flat):
   `= <driver N+1 cell>`. This holds forward across all remaining projection years.
 - The modeler may type a specific assumption over any driver cell; the red/dashed
-  styling flags exactly which cells are meant to be overwritten. Every driver uses
+  look flags exactly which cells are meant to be overwritten. Every driver uses
   this seed, the `Other Revenue — % of modeled revenue` ratio driver included (see Part 3).
 
 The three major parts of this build — **Revenue from Restaurants**, **Revenue from
@@ -631,8 +619,7 @@ and `Revenue per Restaurant` compounds off it.)
   and the consolidated `Other Revenue — % of modeled revenue`. The restaurant-sales
   numerator projection cells are **blank**.
 - **Driver seeding.** Each driver's `N+1` = the default seed (the guided value where the guidance table names it, else the latest historical year) and `N+2 … N+5` = `N+1`, the ratio driver included.
-- **Recalculate** (LibreOffice / the xlsx skill's `recalc.py`) → **zero formula
-  errors**.
+- **Render** (`render_model`) → `cell_errors` empty, **zero formula errors**.
 - **Foot.** The `components − Total (must = 0)` memo equals **0** in every projection
   year.
 - **Continuity at the boundary.** `N+1` `Revenue per Restaurant` compounds off `N`'s
@@ -644,10 +631,10 @@ and `Revenue per Restaurant` compounds off it.)
 
 ## Section 6 — Downstream handoff
 
-After the revenue build is laid down, recalculated, and footed to reported total
+After the revenue build is laid down, rendered, and footed to reported total
 revenue:
 
-- Confirm **zero formula errors** (LibreOffice / `recalc.py`).
+- Confirm **zero formula errors** (`cell_errors` is empty).
 - Confirm the **foot**: the modeled components (Revenue from Restaurants +
   Franchises + Other) sum to reported Total Revenue for every period.
 - Hand back to the restaurant router (`../restaurants.md`), which will continue
@@ -665,7 +652,7 @@ non-revenue sections are owned by their respective skills.*
 ## Dependencies — rows this build references but does not lay
 
 Per `../../../SKILL.md` Step 4.2: this build may report a row as missing upstream only if it is
-listed here, its condition evaluates true, and no row in the owner's module matches it.
+listed here, its condition evaluates true, and no row in the owner's stage output matches it.
 Condition false means the fallback, not a finding.
 
 | Row (as referenced here) | Owner | Exists when | Fallback when the condition is false |

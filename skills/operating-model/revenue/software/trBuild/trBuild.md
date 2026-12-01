@@ -10,7 +10,7 @@ description: >
   Stripe are canonical examples. By the time this build runs, the shared KPI
   inventory is known and, if customer data was present, the customer roll-forward
   has already been laid down by `customerRollForward/customerRollForward.md`.
-  Receives the resolved `company_id`, official company name, workbook path, the
+  Receives the resolved `company_id`, official company name, the build directory, the
   shared KPI inventory, the KPIs that satisfied the take-rate criteria, and (if it
   ran) the row addresses of the customer roll-forward. The build reconstructs
   revenue from the identity `Revenue = Bookings × Take Rate`, decided per booking
@@ -24,10 +24,9 @@ description: >
   a YoY % driver), and a Consolidated Revenue table that sums each
   stream's revenue (Take Rate × Bookings) plus any non-booking streams
   (each on its own YoY % driver) and foots to reported total revenue. Pulls series via
-  `search_kpis` from the shared inventory; format per
-  ../../../../_common/revelata-excel-styling-rules.md and this file's own conventions
-  block (one row per series, derived cells as live formulas) EXCEPT for time scope
-  (last 4 fiscal years), which this build overrides. Sections:
+  `search_kpis` from the shared inventory; composes rows for `render_model` per this
+  file's own conventions block (one row per series, derived cells as live formulas);
+  time scope is the last 4 fiscal years. Sections:
   §1 isolate booking-driven revenue + pick the approach + enumerate streams, §2 Unit
   Economics (Bookings), §3 Take Rate, §4 Consolidated Revenue + foot, §5 worked
   example, Projections, §6 downstream handoff.
@@ -93,8 +92,8 @@ must **not** be re-litigated:
    re-derives the roll-forward.
 
 **Inputs expected from the router:** resolved `company_id`, official company name,
-the path to the scaffold workbook, the **shared KPI inventory** from the
-orchestrator, the router's note of which KPIs satisfied the take-rate criteria (the
+the build directory (`model.json` and the stage outputs), the **shared KPI inventory**
+from the orchestrator, the router's note of which KPIs satisfied the take-rate criteria (the
 total-bookings series, the corresponding revenue series, and a reported take rate if
 one exists), and — **if the customer roll-forward ran** — the **row addresses** of
 its consolidated `EOP` / `Net New Additions` so this build can reference them if its
@@ -103,19 +102,17 @@ driver is a customer count.
 **Data source:** deepKPI only — see `../../../../_common/data-source-rules.md`. On
 failure, follow `../../../../_common/connection-failure.md`.
 
-**Formatting:** follow `../../../../_common/revelata-excel-styling-rules.md` and the
-**Conventions** block in this file's framework overview, and build with the **xlsx**
-skill. All conventions there apply here — the four-column label system (Col A hidden deepKPI string, Col B
-hidden index, Col C display label, Col D units tag, Col E onward data), one row per
-distinct series, deepKPI-sourced values as pale-green hyperlinked input cells, and
-**every** total / derived cell as a live `=` formula (never a hardcoded number) —
-**except** for the **time scope**, which this build overrides per the "Time scope"
-section below.
+**Rows and rendering:** this build composes rows for `render_model`
+(`../../../render-tool.md`) per the **Conventions** block in this file's framework
+overview, and the server styles the sheet per
+`../../../../_common/revelata-excel-styling-rules.md`. The rows follow these rules: the
+four-column label system (Col A hidden deepKPI string, Col B hidden index, Col C display
+label, Col D units tag, Col E onward data), one row per distinct series, deepKPI-sourced
+values as pale-green hyperlinked input cells, and **every** total / derived cell as a
+live `=` formula (never a hardcoded number). The **time scope** is set in the
+"Time scope" section below.
 
-## Time scope (overrides the common styling rules)
-
-This rule **overrides** the corresponding convention in
-`../../../../_common/revelata-excel-styling-rules.md` for this build:
+## Time scope
 
 - **Time scope — historical window = last 4 fiscal years.** Limit the historical
   columns to the **four most recent fiscal years** for which deepKPI has data
@@ -132,7 +129,7 @@ This rule **overrides** the corresponding convention in
   value**. The lone exception: if deepKPI has **no reported annual value** for a needed
   KPI and the annual figure must be built by **summing that KPI's four quarters**, bring
   the four quarterly rows in as supporting rows and sum them to the annual figure,
-  placed in an outline group left expanded (no row is hidden; styling rules). Absent
+  placed in an outline group left expanded (the row's `hidden` field; no row is hidden). Absent
   that summing need, no quarterly rows appear.
 - **Projection years.** Per the canonical **Model timeline** in the orchestrator
   `../../../SKILL.md`, the projection window is the **five fiscal years after the
@@ -378,7 +375,7 @@ one was laid down) or beneath the `REVENUE` header:
   If the driver is a non-customer volume (trips, orders, transactions), source it
   directly via `search_kpis` — the roll-forward does not carry it. Never hardcode a
   count.
-- **Inputs vs. formulas (unchanged from the styling rules).** Only values taken
+- **Inputs vs. formulas.** Only values taken
   straight from deepKPI (each stream's reported bookings, each stream's reported
   booking-driven revenue, each reported Approach-1 driver, any reported take rate
   carried as a memo, each reported non-booking stream, and reported total revenue) are
@@ -389,43 +386,33 @@ one was laid down) or beneath the `REVENUE` header:
   take-rate backsolve, the `Take Rate × Bookings` revenue, every `YoY %` row, the sums, and the foot check. Never hardcode a computed number.
 - **Label / comment / spacing discipline.** Col C labels are **plain descriptive
   text**; the operand recipe for each formula row goes in a **cell comment on the Col
-  C label cell** (author `Take-Rate Build`), not in the visible label. Indentation is
-  applied with the cell's **actual indent property** — openpyxl
-  `Alignment(indent=n)` (`indent=1` for one level, `indent=2` for two) — and **never
-  with leading spaces**. Leading spaces are prohibited because the block-header
-  underline (`Font(underline="single")`) draws under the padding characters and
-  produces a ragged rule that runs left of the text; an actual indent shifts the label
-  without adding any underline-able characters, so the underline sits cleanly under the
-  label only. When setting a cell's `Alignment`, keep the existing
-  `horizontal`/`vertical` settings and add `indent=n` — do not prepend spaces to the
-  string. **Block / section headers are bold + underlined at `indent=1`**; **main line
-  items sit one level deeper, at `indent=2`**, and a block's total (`Bookings`, `Total
-  Revenue`) returns to `indent=1`, bold; **memos sit at the items' level and a trend
-  row one level deeper than the line it belongs to** — the renderer sets every data
-  row's indent from its kind (styling rules). Blocks are separated by **one blank spacer row**.
+  C label cell**, not in the visible label. A label **never** begins with
+  spaces. A header row states its level in its `indent` field, and a label that
+  begins with a space is reported as an `indent` finding.
+  **Block / section headers sit at indent level 1**; a block's roll-up total (`Total
+  Bookings`, `Total Revenue`; a single stream's lone `Bookings`) is bold; the
+  renderer sets every data row's indent from its kind. Blocks are separated by **one blank spacer row**.
   Additionally, **skip one blank row directly above a full `YoY %`
   sub-block** — a `YoY %` **label-only row that heads two or more
-  indented per-line trend rows** (it mirrors several line items beneath it, e.g. one
+  per-line trend rows** (it mirrors several line items beneath it, e.g. one
   trend row per stream). Do **not** skip when the `YoY %` heads a
   **single** trend row, or is a **lone derived-display growth line under one total / KPI**
   (e.g. the `YoY %` nested directly beneath `Total Revenue`, or a one-KPI
   `Bookings → Total Bookings → YoY %`) — that row sits directly beneath its
   parent with no blank row above it. The exact
-  per-row indent / bold / underline / sum-bar recipe is codified in the **Canonical
-  formatting template** immediately below — follow it for every take-rate build,
+  header-level / bold / sum-bar recipe is codified in the **Canonical
+  row template** immediately below — follow it for every take-rate build,
   extending the stream count to whatever the company reports.
-- **Border discipline (whole sheet).** **Never use a double-lined border anywhere.**
-  Every subtotal / total row (each stream's `Bookings`, the multi-stream
-  `Total Bookings`, each reconstructed total, and `Total Revenue`) is marked with a
-  **single-lined "sum bar"** — a thin top border
-  applied **only across the data columns (Col E onward)**, never a double line and
-  never a bottom border on the row above. Total rules never run through the label
-  columns (Col A–D). Reserve the **font underline** (`Font(underline="single")`) for
-  **block / section headers**; total rows are **bold only** (no label underline) —
-  their total is conveyed by the single-lined sum bar across the data columns.
+- **Totals and the sum bar.** `bold` marks only the roll-up totals the canonical
+  row template names, `Total Bookings` and `Total Revenue`, each with the **sum
+  bar**. Each stream's `Bookings` row and each stream's revenue row carries the sum
+  bar where it sums rows laid above it and is otherwise a plain row; neither is
+  bold. In a single-stream build the stream's own total is the roll-up: its lone
+  `Bookings` row is bold with the sum bar, and no separate `Total Bookings` row is
+  added.
 - **Memo rows stay visible.** Every **memo** line item (e.g. `Reported Take Rate (memo)
   — <Stream n>` in §3, `Memo: components − Total (must = 0)` in §4) is an ordinary
-  visible italic row; no row on the sheet is hidden or collapsed (styling rules).
+  visible italic row; no row on the sheet is hidden or collapsed.
 - **Number format and units.** Storage, the number-format strings, and the tag grammar
   come from `../../../../_common/revelata-excel-units-and-scale.md`, and every row's
   family follows from that file's Rule 4 — an input row's from its deepKPI `unit` field,
@@ -464,99 +451,96 @@ one was laid down) or beneath the `REVENUE` header:
   columns, left to right: the **Col D units tag in parentheses** — `(USD in <scale>)`
   means the contract's Rule 2 sets the money scale; `<driver>` is replaced by the
   issuer's driver noun; every other tag is written as it goes in the cell — and the note
-  in **square brackets**: the row's real cell indent, then `deepKPI INPUT …` for a
-  pulled value, `FORMULA …` for a computed row, the projection treatment, and styling
+  in **square brackets**: for a header its level, otherwise `deepKPI INPUT …` for a
+  pulled value, `FORMULA …` for a computed row, the projection treatment, and any row-kind marker
   (`bold`, `SUM-BAR`, `italic`). Block headers and `YoY %` label-only
   rows carry no tag.
 
 The sub-sections below specify each component cell-by-cell. Build them in order; do
 not add revenue lines outside this framework.
 
-### Canonical formatting template (indent / bold / underline / sum-bar map)
+### Canonical row template
 
-Every take-rate build lays its three revenue blocks out in the row order and cell
-formatting below. **Indent** is the **actual cell indent** (`Alignment(indent=n)`),
-never leading spaces (see the spacing discipline above). Extend the stream list
+Every take-rate build lays its three revenue blocks out in the row order and with
+the row kinds below. A header's `indent n` is its level;
+no label carries leading spaces (see the spacing discipline above). Extend the stream list
 (`Stream 1 … Stream k`) to whatever the company reports; a **single-stream** build
 drops the ` — <Stream>` suffix, and its `Total Bookings` / `Total Revenue` collapses
 onto the single stream line (the lone `Bookings` / `Revenue` row already carries the
 bold + sum bar, so no separate total row is added).
 
-**This template governs *format* only — it removes no existing functionality.** The
+**This template governs row order and row kinds only — it removes no existing functionality.** The
 multiple-bucket classification from §1.3 is retained: when bookings report in several
 buckets (e.g. Mobility, Delivery), each stays its **own** `Bookings — Stream n` line
 in its respective bucket, and the per-stream **Approach-1 driver decomposition**
 (`Bookings Driver`, `Bookings per Bookings Driver`) is still built inside that
-stream. The template simply fixes the indent / weight / rule of every row and adds
+stream. The template simply fixes the kind of every row (header level, bold, sum
+bar) and adds
 the `Total Bookings` roll-up across buckets.
 
 **Unit Economics (§2)**
 
 ```
-  Unit Economics                    indent 1  · bold + underline            (block header)
+  Unit Economics                    indent 1                                (block header)
     [ per Approach-1 stream, above that stream's Bookings line: ]
-  <Driver> — Stream n               indent 1                                (label = driver's actual name, e.g. Trips; reported input / driven fwd)
-  Bookings per <Driver> — Stream n  indent 1                                (e.g. Bookings per Trip; backsolve / driven fwd)
-  Bookings — Stream 1               indent 1                                (reported input; its own bucket)
-  Bookings — Stream 2               indent 1
-  Bookings — Stream 3               indent 1
-  Total Bookings                    indent 1  · bold · single-lined sum bar (= Σ Bookings — Stream n)
+  <Driver> — Stream n                                                       (label = driver's actual name, e.g. Trips; reported input / driven fwd)
+  Bookings per <Driver> — Stream n                                          (e.g. Bookings per Trip; backsolve / driven fwd)
+  Bookings — Stream 1                                                       (reported input; its own bucket)
+  Bookings — Stream 2
+  Bookings — Stream 3
+  Total Bookings                    bold · sum bar                          (= Σ Bookings — Stream n)
   [ skip one blank row above the full YoY % block ]
-  YoY %              indent 1  · bold + underline            (label-only row)
-    Bookings — Stream 1             indent 2                                (YoY; DRIVER in projection)
-    Bookings — Stream 2             indent 2
-    Bookings — Stream 3             indent 2
+  YoY %              indent 1                                (label-only row)
+    Bookings — Stream 1                                                     (YoY; DRIVER in projection)
+    Bookings — Stream 2
+    Bookings — Stream 3
 ```
 
 **Take Rate (§3)**
 
 ```
-  Take Rate                         indent 1  · bold + underline            (block header)
-  Take Rate — Stream 1              indent 1                                (backsolve / driven fwd)
-  Take Rate — Stream 2              indent 1
-  Take Rate — Stream 3              indent 1
+  Take Rate                         indent 1                                (block header)
+  Take Rate — Stream 1                                                      (backsolve / driven fwd)
+  Take Rate — Stream 2
+  Take Rate — Stream 3
   [ skip one blank row above the full YoY % block ]
-  YoY %              indent 1  · bold + underline            (label-only row)
-    Take Rate — Stream 1            indent 2                                (YoY; DRIVER in projection)
-    Take Rate — Stream 2            indent 2
-    Take Rate — Stream 3            indent 2
+  YoY %              indent 1                                (label-only row)
+    Take Rate — Stream 1                                                    (YoY; DRIVER in projection)
+    Take Rate — Stream 2
+    Take Rate — Stream 3
 ```
 
 **Consolidated Revenue (§4)**
 
 ```
-  Consolidated Revenue              indent 1  · bold + underline            (sub-section header; NOT all caps, NOT enlarged)
-  Revenue from Stream 1                indent 1                                (reported input / Take Rate × Bookings)
-  Revenue from Stream 2                indent 1
-  Revenue from Stream 3                indent 1
-  [ Revenue from <Non-booking Stream n>   indent 1   one row per non-booking stream ]
-  [ Other Revenue                   indent 1   the residual, only if needed ]
-  Total Revenue                     indent 1  · bold · single-lined sum bar (= Σ Revenue from Stream n + Σ non-booking streams [+ Other Revenue])
+  Consolidated Revenue              indent 1                                (sub-section header; NOT all caps)
+  Revenue from Stream 1                                                        (reported input / Take Rate × Bookings)
+  Revenue from Stream 2
+  Revenue from Stream 3
+  [ Revenue from <Non-booking Stream n>   one row per non-booking stream ]
+  [ Other Revenue   the residual, only if needed ]
+  Total Revenue                     bold · sum bar                          (= Σ Revenue from Stream n + Σ non-booking streams [+ Other Revenue])
   [ skip one blank row above the full YoY % block ]
-  YoY %              indent 1  · bold + underline            (label-only row)
-    Revenue from Stream 1              indent 2                                (YoY)
-    Revenue from Stream 2              indent 2
-    Revenue from Stream 3              indent 2
+  YoY %              indent 1                                (label-only row)
+    Revenue from Stream 1                                                      (YoY)
+    Revenue from Stream 2
+    Revenue from Stream 3
 ```
 
 **Rules baked into the map above:**
 
-- **Bold rows** are exactly: the three block/section headers (also underlined), each
-  `YoY %` label row (also underlined), and the two roll-up totals
-  `Total Bookings` / `Total Revenue` (bold + sum bar, **no** underline). Every other
-  row is plain.
-- **Never underline a total row.** `Total Bookings` and `Total Revenue` convey their
-  total with the single-lined sum bar across the data columns (Col E onward) — not a
-  font underline and never a double border (per the border discipline above).
+- **Header rows** are the three block/section headers and each `YoY %` label row.
+  **Bold rows** are exactly the two roll-up totals `Total Bookings` / `Total Revenue`
+  (bold + sum bar). Every other row is plain.
 - **`Total Bookings` is a roll-up across buckets**, added **only when there are two or
   more booking streams**; it is `= SUM(<Bookings — Stream n>)` and carries its own
   `YoY %` derived-display row like the other lines. A single-stream
   build has no separate `Total Bookings` row.
-- The `YoY %` block that heads the per-stream trend rows sits at
-  **`indent=1`** in all three blocks (its trend rows at `indent=2`). The separate
-  `YoY %` and `Memo: components − Total` rows nested directly beneath
-  `Total Revenue` remain at `indent=2` (they belong to the total, not to the stream
-  list) — see §4.2.
+- The `YoY %` label row that heads the per-stream trend rows sits at
+  **indent level 1** in all three blocks. The separate
+  `YoY %` and `Memo: components − Total` rows directly beneath
+  `Total Revenue` belong to the total, not to the stream
+  list — see §4.2.
 - **One blank row precedes each full `YoY %` block.** Because the
   `YoY %` label row in §2, §3, and §4 heads two or more trend rows, leave
   **one blank spacer row directly above it** (shown as `[ skip one blank row … ]` in the
@@ -637,37 +621,37 @@ driver name.
 **Approach 1 (single stream):**
 
 ```
-  Unit Economics                                                                [indent 1; bold + underlined block header]
-    <Driver>                                            (<driver>, in <scale>)    [label = the driver's actual name, e.g. Trips / Orders; indent 2; deepKPI INPUT historical; projection: = prior col × (1 + its YoY %)]
-    Bookings per <Driver>                               (USD per <driver>)        [e.g. Bookings per Trip; indent 2; historical: FORMULA = Bookings ÷ <Driver>; projection: = prior col × (1 + its YoY %)]
-  Bookings                                            (USD in <scale>)          [indent 1, bold; SUM-BAR; historical: deepKPI INPUT; projection: FORMULA = <Driver> × Bookings per <Driver>]
+  Unit Economics                                                                [indent 1; block header]
+    <Driver>                                            (<driver>, in <scale>)    [label = the driver's actual name, e.g. Trips / Orders; deepKPI INPUT historical; projection: = prior col × (1 + its YoY %)]
+    Bookings per <Driver>                               (USD per <driver>)        [e.g. Bookings per Trip; historical: FORMULA = Bookings ÷ <Driver>; projection: = prior col × (1 + its YoY %)]
+  Bookings                                            (USD in <scale>)          [bold; SUM-BAR; historical: deepKPI INPUT; projection: FORMULA = <Driver> × Bookings per <Driver>]
   [ skip one blank row above the full YoY % block ]
-    YoY %                                                          [indent 2; bold + underlined label-only row — no data]
-      <Driver>                                          (%)                       [indent 3; FORMULA = this col ÷ prior col − 1; italic; base col dash; projection: DRIVER]
-      Bookings per <Driver>                             (%)                       [indent 3; FORMULA = this col ÷ prior col − 1; italic; base col dash; projection: DRIVER]
-      Bookings                                          (%)                       [indent 3; FORMULA = this col ÷ prior col − 1; italic; base col dash; derived display]
+  YoY %                                                          [indent 1; label-only row — no data]
+    <Driver>                                          (%)                       [FORMULA = this col ÷ prior col − 1; italic; base col dash; projection: DRIVER]
+    Bookings per <Driver>                             (%)                       [FORMULA = this col ÷ prior col − 1; italic; base col dash; projection: DRIVER]
+    Bookings                                          (%)                       [FORMULA = this col ÷ prior col − 1; italic; base col dash; derived display]
 ```
 
 **Approach 2 (single stream):**
 
 ```
-  Unit Economics                                                                [indent once; bold + underlined block header]
-  Bookings                                            (USD in <scale>)          [indent once, bold; SUM-BAR; historical: deepKPI INPUT; projection: FORMULA = prior col × (1 + YoY %)]
-  YoY %                                                          [indent once; bold + underlined label-only row — no data]
-    Bookings                                          (%)                       [indent twice; FORMULA = this col ÷ prior col − 1; italic; base col dash; projection: DRIVER]
+  Unit Economics                                                                [indent once; block header]
+  Bookings                                            (USD in <scale>)          [bold; SUM-BAR; historical: deepKPI INPUT; projection: FORMULA = prior col × (1 + YoY %)]
+  YoY %                                                          [indent once; label-only row — no data]
+    Bookings                                          (%)                       [FORMULA = this col ÷ prior col − 1; italic; base col dash; projection: DRIVER]
 ```
 
 **Multiple streams.** Retain every booking bucket as its own stream — do **not**
 collapse buckets together. Under the single `Unit Economics` block header, lay down
 each stream in the fixed stream order: its Approach-1 decomposition (if any) followed
-by its `Bookings — <Stream>` line, all at `indent=1`. Prefix each line label with the
+by its `Bookings — <Stream>` line. Prefix each line label with the
 stream name (`Trips — Mobility`, `Bookings — Mobility`, `Orders — Delivery`,
 `Bookings — Delivery`, etc. — the driver line carries its **own name**, never the
 words "Bookings Driver") so downstream references and buckets stay unambiguous. After
-the last stream's `Bookings` line, add a **`Total Bookings`** roll-up row — `indent=1`, bold,
-single-lined sum bar, `= SUM(<Bookings — Stream n>)` — so the block foots to total
+the last stream's `Bookings` line, add a **`Total Bookings`** roll-up row — bold,
+sum bar, `= SUM(<Bookings — Stream n>)` — so the block foots to total
 booked volume across buckets. Then the block's `YoY %` sub-block
-(`indent=1` label row) carries an `indent=2` trend row for each stream's `Bookings`
+(indent level 1 label row) carries a trend row for each stream's `Bookings`
 (and, for Approach-1 streams, for its `Bookings Driver` and `Bookings per Bookings
 Driver`), plus one for `Total Bookings` as a derived display. `Total Bookings` is
 added **only** when two or more streams exist; a single-stream build has no separate
@@ -677,10 +661,12 @@ Zero blank rows within a block, except the single spacer above a full `YoY %` su
 When two or more streams (or the Approach-1 decomposition) give the `YoY %` label row two or more trend rows, leave one blank row directly above it; a
 single-stream Approach-2 block, whose `YoY %` heads just the lone
 `Bookings` trend row, gets no blank row above it. `YoY %`
-is a **bold, underlined label-only** row (no data in any period column); its per-line trend rows are
-indented twice beneath it. `Bookings` carries the single-lined sum bar and is bold
+is a **label-only** row (no data in any period column); its per-line trend rows
+sit beneath it. In a single-stream block `Bookings` carries the sum bar and is bold
 (it is the reconstructed total of the block in Approach 1; in Approach 2 it is the
-single line but still marked bold + sum bar as the block's headline figure).
+single line but still marked bold + sum bar as the block's headline figure); with two
+or more streams each `Bookings — <Stream>` row is plain and `Total Bookings` is the
+bold row.
 
 ### 2.3 — The formulas (cell-by-cell)
 
@@ -693,7 +679,7 @@ single line but still marked bold + sum bar as the block's headline figure).
 | `Bookings per Bookings Driver` *(Approach 1)* | DATA_DEPENDENT | `(USD per <driver>)` | historical: `= <Bookings, this col> ÷ <Bookings Driver, this col>` | historical: same backsolve; **projection:** `= <prior col Bookings per Bookings Driver> × (1 + <YoY %: Bookings per Bookings Driver, this col>)` | `"Backsolve: Bookings ÷ Bookings Driver (avg booked value per driver unit). Projection: compounds off its YoY % driver."` |
 | `Bookings` *(Approach 1)* | DATA_DEPENDENT | `(USD in <scale>)` | deepKPI **input** — reported bookings (the listed anchor) | historical: same input; **projection:** `= <Bookings Driver, this col> × <Bookings per Bookings Driver, this col>` | `"Historical: reported bookings (input). Projection: = Bookings Driver × Bookings per Bookings Driver."` |
 | `Bookings` *(Approach 2)* | DATA_DEPENDENT | `(USD in <scale>)` | deepKPI **input** — reported bookings | historical: same input; **projection:** `= <prior col Bookings> × (1 + <YoY %: Bookings, this col>)` | `"Historical: reported bookings (input). Projection: compounds off its YoY % driver."` |
-| `YoY %` (label row) | | — | dash (no value) | dash (no value) | `"Label row; heads the per-line YoY trend rows. No values."` |
+| `YoY %` (label row) | | — | no cell (no value) | no cell (no value) | `"Label row; heads the per-line YoY trend rows. No values."` |
 | `Bookings Driver` / `Bookings per Bookings Driver` / `Bookings` (under YoY %) | DATA_DEPENDENT | `(%)` | base col: dash | `= <this col value> ÷ <prior col value> − 1` | `"Year-over-year change. Historical: derived. Projection: driver for the Bookings Driver / Bookings-per-Driver rows, or for Bookings where it is taken directly; derived display for the reconstructed Bookings."` |
 
 - **Labels.** `Bookings Driver` / `Bookings per Bookings Driver` in the table above are
@@ -724,7 +710,8 @@ carries, reference the roll-forward cell instead of re-pulling it.
       (`Trips`, `Orders`, …) and the per-driver line as `Bookings per <Driver>`, in the
       Unit Economics lines and their `YoY %` trend rows alike.
 - [ ] `Bookings` is the **reported** deepKPI input in every historical column (bold,
-      single-lined sum bar).
+      sum bar in a single-stream build; with two or more streams each stream's row is
+      plain and `Total Bookings` is bold with the sum bar).
 - [ ] Approach 1: `Bookings per Bookings Driver` is the **backsolve** `Bookings ÷
       Bookings Driver` (a live formula) in every historical column; `Bookings Driver`
       is the reported input.
@@ -735,17 +722,16 @@ carries, reference the roll-forward cell instead of re-pulling it.
 - [ ] If the driver is a count the customer roll-forward carries, it is **referenced**
       from the roll-forward, not re-entered.
 - [ ] Multiple streams: each bucket kept as its own stream in a fixed order, labels
-      stream-prefixed, and a `Total Bookings` roll-up row (bold, single-lined sum bar,
+      stream-prefixed, and a `Total Bookings` roll-up row (bold, sum bar,
       `= SUM(<Bookings — Stream n>)`) added beneath the last stream. Single stream: no
       separate `Total Bookings` row.
-- [ ] Indentation uses the actual cell indent (`Alignment(indent=n)`), not leading
-      spaces: headers / main lines at `indent=1`, trend / memo sub-rows at `indent=2`.
+- [ ] No label begins with a space; block headers state indent level 1.
 - [ ] One blank spacer row sits directly above the full `YoY %` block
       (the one heading two or more trend rows); a single-stream Approach-2 block's
       one-trend `YoY %` has no blank row above it.
 - [ ] Any quarterly rows summed to build a missing annual value sit in an outline
       group left expanded (no row on the sheet is hidden).
-- [ ] After recalculation, **zero formula errors**, and bookings / per-driver values
+- [ ] `render_model` returns empty `cell_errors` (**zero formula errors**), and bookings / per-driver values
       look economically sane across years.
 
 ---
@@ -794,24 +780,24 @@ what makes the identity foot.
 ### 3.2 — Layout
 
 ```
-  Take Rate                                                                     [indent once; bold + underlined block header]
-  Take Rate — <Stream 1>                              (% of bookings)           [indent once; historical: FORMULA = §4 Revenue from Stream 1 ÷ §2 Bookings — Stream 1; projection: = prior col × (1 + its YoY %)]
-  Take Rate — <Stream 2>                              (% of bookings)           [indent once; historical: FORMULA = §4 Revenue from Stream 2 ÷ §2 Bookings — Stream 2; projection: = prior col × (1 + its YoY %)]
-    Reported Take Rate (memo) — <Stream n>            (% of bookings)           [indent twice; deepKPI INPUT — optional; only if a take rate is reported; italic memo cross-check; visible]
+  Take Rate                                                                     [indent once; block header]
+  Take Rate — <Stream 1>                              (% of bookings)           [historical: FORMULA = §4 Revenue from Stream 1 ÷ §2 Bookings — Stream 1; projection: = prior col × (1 + its YoY %)]
+  Take Rate — <Stream 2>                              (% of bookings)           [historical: FORMULA = §4 Revenue from Stream 2 ÷ §2 Bookings — Stream 2; projection: = prior col × (1 + its YoY %)]
+    Reported Take Rate (memo) — <Stream n>            (% of bookings)           [deepKPI INPUT — optional; only if a take rate is reported; italic memo cross-check; visible]
   [ skip one blank row above the full YoY % block ]
-  YoY %                                                          [indent once; bold + underlined label-only row — no data]
-    Take Rate — <Stream 1>                            (%)                       [indent twice; FORMULA = this col ÷ prior col − 1; italic; base col dash; projection: DRIVER]
-    Take Rate — <Stream 2>                            (%)                       [indent twice; FORMULA = this col ÷ prior col − 1; italic; base col dash; projection: DRIVER]
+  YoY %                                                          [indent once; label-only row — no data]
+    Take Rate — <Stream 1>                            (%)                       [FORMULA = this col ÷ prior col − 1; italic; base col dash; projection: DRIVER]
+    Take Rate — <Stream 2>                            (%)                       [FORMULA = this col ÷ prior col − 1; italic; base col dash; projection: DRIVER]
 ```
 
 For a **single stream**, drop the ` — <Stream>` suffix (just `Take Rate`). Zero blank
 rows within the block, except the single spacer above the full `YoY %`
 sub-block (see the spacing discipline); one blank spacer row after the block.
 `YoY %` is a
-**bold, underlined label-only** row (no data in any period column); its per-take-rate trend rows are
-indented twice beneath it. Any `Reported Take Rate (memo)` row is a visible
-italic memo row. Every take-rate and YoY % row uses the
-percent format. The take-rate line order **matches** §2's bookings-stream order and
+**label-only** row (no data in any period column); its per-take-rate trend rows
+sit beneath it. Any `Reported Take Rate (memo)` row is a visible
+italic memo row. Every take-rate and YoY % row carries a
+percent tag. The take-rate line order **matches** §2's bookings-stream order and
 §4's revenue-stream order.
 
 ### 3.3 — The formulas (cell-by-cell)
@@ -824,7 +810,7 @@ that stream in column X.
 |---|---|---|---|---|---|
 | `Take Rate — <Stream n>` | | `(% of bookings)` | historical: `= <§4 Revenue from Stream n, this col> ÷ <§2 Bookings — Stream n, this col>` | historical: same backsolve; **projection:** `= <prior col Take Rate — Stream n> × (1 + <YoY %: Take Rate — Stream n, this col>)` | `"Historical backsolve: booking-driven revenue ÷ bookings. Projection: compounds off its YoY % driver."` |
 | `Reported Take Rate (memo) — <Stream n>` *(optional)* | | `(% of bookings)` | deepKPI **input** — reported take rate, if disclosed | same | *(no comment — input memo; cross-check vs backsolve; a material definitional gap is the §1.4 Notes line)* |
-| `YoY %` (label row) | | — | dash (no value) | dash (no value) | `"Label row; heads the per-take-rate YoY trend rows. No values."` |
+| `YoY %` (label row) | | — | no cell (no value) | no cell (no value) | `"Label row; heads the per-take-rate YoY trend rows. No values."` |
 | `Take Rate — <Stream n>` (under YoY %) | | `(%)` | base col: dash | `= <this col Take Rate — Stream n> ÷ <prior col Take Rate — Stream n> − 1` | `"Take-rate change, YoY. Historical: derived. Projection: DRIVER (seeded by the default seed)."` |
 
 - Each take-rate line references **§4's stream revenue** as its historical numerator
@@ -853,7 +839,7 @@ that stream in column X.
 - [ ] Take-rate values are economically sane (positive, typically a small % of
       bookings; a wild take rate flags a bookings / revenue numerator problem
       upstream).
-- [ ] After recalculation, **zero formula errors**.
+- [ ] `render_model` returns empty `cell_errors` (**zero formula errors**).
 
 ---
 
@@ -901,34 +887,33 @@ construction**.
 ### 4.2 — Layout
 
 Each non-booking stream first appears as its **own small block** (laid
-out like a §2 / §3 block — a bold + underlined header, a value row, a `YoY %` row), then its value row is **referenced into** the Consolidated Revenue
+out like a §2 / §3 block — a header, a value row, a `YoY %` row), then its value row is **referenced into** the Consolidated Revenue
 table below:
 
 ```
-  <Non-booking Stream 1 name>                                                   [indent 1; bold + underlined block header = the stream's name; label only — no data]
-    Revenue from <Non-booking Stream 1>                 (USD in <scale>)          [indent 2; value row — same label as its consolidated restatement; deepKPI INPUT historical; projection: = prior col × (1 + YoY %)]
-      YoY %                              (%)                       [indent 3; FORMULA historical = this col ÷ prior col − 1; driver in projection (the default seed: guided, else the latest change, then flat); italic]
+  <Non-booking Stream 1 name>                                                   [indent 1; block header = the stream's name; label only — no data]
+    Revenue from <Non-booking Stream 1>                 (USD in <scale>)          [value row — same label as its consolidated restatement; deepKPI INPUT historical; projection: = prior col × (1 + YoY %)]
+      YoY %                              (%)                       [FORMULA historical = this col ÷ prior col − 1; driver in projection (the default seed: guided, else the latest change, then flat); italic]
 
-  Consolidated Revenue                                                          [indent 1; bold + underlined header — NOT all caps, NOT enlarged; it is still under REVENUE]
-    Revenue from <Stream 1>                                (USD in <scale>)          [indent 2; historical: deepKPI INPUT — reported stream revenue; projection: FORMULA = §3 Take Rate — Stream 1 × §2 Bookings — Stream 1]
-    Revenue from <Stream 2>                                (USD in <scale>)          [indent 2; historical: deepKPI INPUT — reported stream revenue; projection: FORMULA = §3 Take Rate — Stream 2 × §2 Bookings — Stream 2]
-    Revenue from <Non-booking Stream 1>                 (USD in <scale>)          [indent 2; FORMULA = that stream's block value row, this col — same label; one row per non-booking stream]
-    Other Revenue                                       (USD in <scale>)          [indent 2; the residual — only if the named streams do not exhaust reported total; FORMULA per §4.3]
-      Other Revenue — % of modeled revenue                (% of modeled revenue)    [indent 3; only with the residual; FORMULA historical = Other Revenue ÷ (Σ stream revenue + Σ non-booking streams); DRIVER in projection (the default seed: guided, else the latest year, then flat); visible]
-  Total Revenue                                       (USD in <scale>)          [indent 1, bold; SUM-BAR; historical: deepKPI INPUT — reported total revenue; projection: FORMULA = sum of components]
-    Memo: components − Total (must = 0)               (USD in <scale>)          [indent 2; FORMULA check; 0 every period; visible]
-    YoY %                              (%)                       [indent 2; FORMULA = this col ÷ prior col − 1; italic; base col dash; single derived-display row — no blank row above it]
+  Consolidated Revenue                                                          [indent 1; header — NOT all caps; it is still under REVENUE]
+    Revenue from <Stream 1>                                (USD in <scale>)          [historical: deepKPI INPUT — reported stream revenue; projection: FORMULA = §3 Take Rate — Stream 1 × §2 Bookings — Stream 1]
+    Revenue from <Stream 2>                                (USD in <scale>)          [historical: deepKPI INPUT — reported stream revenue; projection: FORMULA = §3 Take Rate — Stream 2 × §2 Bookings — Stream 2]
+    Revenue from <Non-booking Stream 1>                 (USD in <scale>)          [FORMULA = that stream's block value row, this col — same label; one row per non-booking stream]
+    Other Revenue                                       (USD in <scale>)          [the residual — only if the named streams do not exhaust reported total; FORMULA per §4.3]
+      Other Revenue — % of modeled revenue                (% of modeled revenue)    [italic; only with the residual; FORMULA historical = Other Revenue ÷ (Σ stream revenue + Σ non-booking streams); DRIVER in projection (the default seed: guided, else the latest year, then flat); visible]
+  Total Revenue                                       (USD in <scale>)          [bold; SUM-BAR; historical: deepKPI INPUT — reported total revenue; projection: FORMULA = sum of components]
+    Memo: components − Total (must = 0)               (USD in <scale>)          [FORMULA check; 0 every period; visible]
+    YoY %                              (%)                       [FORMULA = this col ÷ prior col − 1; italic; base col dash; single derived-display row — no blank row above it]
 
-    YoY %                                                          [indent 2; bold + underlined label-only row — no data]
-      Revenue from <Stream 1>                              (%)                       [indent 3; FORMULA = this col ÷ prior col − 1; italic; base col dash]
-      Revenue from <Stream 2>                              (%)                       [indent 3; FORMULA = this col ÷ prior col − 1; italic; base col dash]
+  YoY %                                                          [indent 1; label-only row — no data]
+    Revenue from <Stream 1>                              (%)                       [FORMULA = this col ÷ prior col − 1; italic; base col dash]
+    Revenue from <Stream 2>                              (%)                       [FORMULA = this col ÷ prior col − 1; italic; base col dash]
 ```
 
-The `Consolidated Revenue` header is **bold + underlined, indent once**, and is
-**not** all caps or enlarged (it is a sub-section under the `REVENUE` header, not a
-top-level section header). `Total Revenue` is **bold** with a **single-lined sum bar**
-(thin top border) across the data columns — **no** double border and **no** label
-underline; the component rows read top-to-bottom into it; the foot-check memo sits
+The `Consolidated Revenue` header is **indented once**, and is
+**not** all caps (it is a sub-section under the `REVENUE` header, not a
+top-level section header). `Total Revenue` is **bold** with a **sum bar**;
+the component rows read top-to-bottom into it; the foot-check memo sits
 immediately beneath it. For a **covers-all** company (no non-booking revenue) there
 are no non-booking stream blocks and no `Other Revenue` row — the table sums the stream
 revenues straight to `Total Revenue`. Revenue rows are the **money** family;
@@ -963,19 +948,18 @@ take-rate and YoY % rows are **percent**.
 - [ ] Each `Revenue from Stream n` is the **reported** deepKPI input in the historical
       columns (the anchor §3's take rate is backsolved from).
 - [ ] `Total Revenue` is the **reported** deepKPI input in the historical columns
-      (bold, single-lined sum bar; the `Consolidated Revenue` header is bold +
-      underlined but not all caps or enlarged).
+      (bold, sum bar; the `Consolidated Revenue` header is not all caps).
 - [ ] Every non-booking stream is carried as its **own block** (header +
       value + `YoY %`) and **referenced into** the consolidated table.
 - [ ] The `components − Total (must = 0)` memo evaluates to **0** in every historical
-      period after recalculation (streams + non-booking streams [+ residual] form an exhaustive
+      period in the rendered `values` (streams + non-booking streams [+ residual] form an exhaustive
       partition), and that memo row is visible.
 - [ ] One blank spacer row sits directly above the full `YoY %` block;
       the single `YoY %` nested beneath `Total Revenue` has no blank row
       above it.
 - [ ] For a **covers-all** company, there are no non-booking stream rows and `Total Revenue
       = Σ stream revenue`.
-- [ ] After recalculation, **zero formula errors**, and the master identity `Total
+- [ ] `render_model` returns empty `cell_errors` (**zero formula errors**), and the master identity `Total
       Revenue = Σ (Bookings × Take Rate) + Σ non-booking streams [+ residual]` holds exactly every
       period.
 
@@ -1034,7 +1018,7 @@ every YoY %, and the foot check are formulas.
 
 ## Projections (forecast years)
 
-After the **historical** build above (Sections 1 – 5) is laid down, recalculated, and
+After the **historical** build above (Sections 1 – 5) is laid down, rendered, and
 footed (the §4 `components − Total (must = 0)` check passes), **extend the entire
 take-rate build into the projection window** before the downstream handoff (§6). The
 projection window is the **five fiscal years after the last historical year** (`N+1 …
@@ -1044,21 +1028,17 @@ continuing the same left → right, oldest → newest order; the build stays **a
 Most of the build **drags across as formulas**; only a small set of **drivers** are
 entered as forward assumptions.
 
-### Driver styling (applies to every projection driver below)
+### Driver cells (applies to every projection driver below)
 
-Mark **every** projection driver cell so it reads as a forward assumption — visually
-distinct from both the formula cells and the historical deepKPI input cells:
+Every projection driver cell is a `driver` cell (`../../../render-tool.md`), which the
+renderer shows as a forward assumption — visually distinct from both the
+formula cells and the historical deepKPI input cells:
 
-- **Font color red** — the "estimated / external values"
-  convention in `../../../../_common/revelata-excel-styling-rules.md`.
-- **A dashed box on all four sides of each individual driver cell** (openpyxl
-  `Side(border_style="dashed")` on `left`, `right`, `top`, `bottom` — one complete box
-  **per cell**, applied **after** any shared row-border pass so a later border write
-  cannot overwrite the box). Do **not** reduce it to a single bottom border.
+- **Red, in a dashed box** — the convention for estimated / external values.
 - **No pale-green fill and no hyperlink** — projection drivers are assumptions, not
   deepKPI-sourced actuals.
-- Every **non-driver** projection cell stays standard formula styling (black font, no
-  fill, no dashed box) — identical to its historical styling, dragged one column right.
+- Every **non-driver** projection cell is an ordinary black formula cell, the same
+  kind as its historical cell, dragged one column right.
 
 ### Driver value methodology (the default seed for every driver)
 
@@ -1068,7 +1048,7 @@ Unless a driver is called out as an exception below, seed each driver cell as:
 - **Each later projection year (`N+2 … N+5`)** — **equal to the `N+1` cell** (flat):
   `= <driver N+1 cell>`.
 - The modeler may type a specific assumption over any driver cell; the red/dashed
-  styling flags exactly which cells are meant to be overwritten.
+  look flags exactly which cells are meant to be overwritten.
 
 The projection **drivers** in this build are exactly:
 
@@ -1153,7 +1133,7 @@ Per stream:
   `YoY %` (§3), each non-booking stream's `YoY %`, and
   the residual's `Other Revenue — % of modeled revenue` (§4).
 - **Driver seeding.** Every driver's `N+1` = the default seed (the guided value where the guidance table names it, else the latest historical year) and `N+2 … N+5` = `N+1`.
-- **Recalculate** (LibreOffice / the xlsx skill's `recalc.py`) → **zero formula
+- **Render** (`render_model`) → `cell_errors` empty: **zero formula
   errors** and **no circular references** (confirm §4 `Revenue from Stream n` ↔ §3 Take
   Rate is a one-directional reference in each half, and the §4 `Other Revenue` residual
   is a share of modeled revenue rather than a subtraction in projection).

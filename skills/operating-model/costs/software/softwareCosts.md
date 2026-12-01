@@ -5,7 +5,7 @@ description: >
   workbook. Invoked by the costs router (`costs/costs.md`) when the company was
   classified as a software / technology business during the revenue build, and only
   AFTER the REVENUE section is fully built. Receives the resolved `company_id`,
-  official company name, workbook path (with the REVENUE section already laid down),
+  official company name, the build directory (with the REVENUE section already laid down),
   the shared KPI inventory, and the industry determination; builds the software cost
   structure beneath the `COSTS` ALL-CAPS header. The build reproduces the issuer's
   income-statement operating block — every cost line that sits between revenue and
@@ -28,9 +28,8 @@ description: >
   is split by geography, else total revenue) plus a consolidated table; the
   consolidated table also carries any corporate-only lines (e.g. G&A) that do not
   appear in the segment blocks. Pulls series via `search_kpis` from the shared
-  inventory; format per ../../../_common/revelata-excel-styling-rules.md (one row per
-  series, derived cells as live formulas) EXCEPT for time scope / columns, which this
-  build matches to the revenue build. Quality checks: reported Gross Profit must
+  inventory; composes rows for `render_model` (one row per series, derived cells as
+  live formulas); time scope and columns match the revenue build. Quality checks: reported Gross Profit must
   equal Total Revenue − Total Cost of Revenue, reported Operating Income must equal
   Total Revenue − Total Costs and Expenses, and the consolidated totals must trace
   cleanly up from each segment's lines. Sections: §1 identify the cost lines +
@@ -59,8 +58,8 @@ By the time control reaches this file, two things are already true:
    any segment revenue the revenue build carried.
 
 **Inputs expected from the router:** resolved `company_id`, official company name,
-the path to the scaffold workbook (with the REVENUE section already built), the
-**shared KPI inventory** from the orchestrator, and the **industry
+the build directory (`model.json` and the stage outputs, with the REVENUE section
+already built), the **shared KPI inventory** from the orchestrator, and the **industry
 determination**.
 
 **Data source:** deepKPI only — see `../../../_common/data-source-rules.md`. On
@@ -68,17 +67,14 @@ failure, follow `../../../_common/connection-failure.md`. Do **not** re-run
 `list_kpis`; pull the specific cost series with `search_kpis` against the shared
 inventory.
 
-**Formatting:** follow `../../../_common/revelata-excel-styling-rules.md` and build
-with the **xlsx** skill. All conventions there apply here — one row per distinct
-series, deepKPI-sourced values as pale-green hyperlinked input cells, and
-**every** total / derived / ratio cell as a live `=` formula (never a hardcoded
-number) — **except** for the **time scope and column layout**, which this build
-matches to the revenue build per the section below.
+**Rows and rendering:** this build composes rows for `render_model`
+(`../../render-tool.md`), and the server styles the sheet per
+`../../../_common/revelata-excel-styling-rules.md`. The rows follow these rules: one row
+per distinct series, deepKPI-sourced values as pale-green hyperlinked input cells, and
+**every** total / derived / ratio cell as a live `=` formula (never a hardcoded number).
+The **time scope and column layout** match the revenue build per the section below.
 
-## Time scope and columns (match the revenue build — overrides the common styling rules)
-
-This rule **overrides** the corresponding conventions in
-`../../../_common/revelata-excel-styling-rules.md` for this build:
+## Time scope and columns (match the revenue build)
 
 - **Use the exact period columns the revenue build already laid down.** The cost
   lines must sit **directly beneath the matching revenue rows** so every
@@ -86,19 +82,16 @@ This rule **overrides** the corresponding conventions in
   sub-builds (`arrBuild/`, `trBuild/`, `arpuBuild/`, `other/`) are built on the
   **four most recent fiscal years**, annual columns only. So in practice this build
   uses those **same four annual columns**, oldest → newest, in Col E onward. Do
-  **not** introduce a different timeline, and do **not** add quarterly columns the
-  revenue build did not lay down. (The full intended horizon is the canonical
-  **Model timeline** in the orchestrator `../../SKILL.md` — the four historical
-  fiscal years plus the five projection years, `N+1 … N+5`, after the last
-  historical year; this section mirrors whatever portion of that timeline the
-  upstream builds have laid down.) If the revenue build did carry a quarterly block,
-  mirror it exactly (annual block, blank separator, quarterly block), with imputed
-  quarters (`Q4 = FY − Q1 − Q2 − Q3`) as in-row live formulas per the styling rules.
+  **not** introduce a different timeline, and do **not** add quarterly columns.
+  (The full intended horizon is the canonical **Model timeline** in the
+  orchestrator `../../SKILL.md` — the four historical fiscal years plus the five
+  projection years, `N+1 … N+5`, after the last historical year; this section
+  mirrors whatever portion of that timeline the upstream builds have laid down.)
 - **Never silently substitute data.** If a deepKPI cost series for a specific cell
   is a clear data-quality artifact (order-of-magnitude scaling or a tagging error),
   do not transcribe it. Prefer a clean alternate deepKPI series; if none exists,
   take the value from the company's 10-K "Results of Operations" / "Consolidated
-  Statements of Operations" table, mark that cell distinctly (gold fill, hyperlinked
+  Statements of Operations" table, lay that cell as a 10-K override (gold fill, hyperlinked
   to that filing, with a cell comment that keeps the filing table), and record it
   in the Notes block, one line per override: "Costs: <line> FY<n> is taken from the
   10-K income statement; the database series was <scaled / mis-tagged / missing>."
@@ -181,18 +174,23 @@ trigger):
 
 **Conventions that apply to every section (read once):**
 
-- **Signs follow the income statement.** Costs are carried **positive**; a credit
-  within costs (a gain on sale, a settlement credit, other operating income shown
-  inside the cost block) is carried **negative**, exactly as the issuer presents it,
-  so every subtotal is a plain `SUM`. A deepKPI value delivered with the opposite
-  sign is carried with the filing's sign as a 10-K override (gold, hyperlinked, the
-  comment stating the flip); the sign is never corrected inside a formula.
+- **Signs: costs positive, credits negative.** Costs are carried **positive**, and a
+  credit within costs (a gain on sale, a settlement credit, other operating income
+  shown inside the cost block) is carried **negative**, whatever sign the filing
+  prints, so every subtotal is a plain `SUM`. Where deepKPI carries a line with the
+  sign the filing prints, and that sign differs from this build's only because of how
+  the statement presents the line (a cost printed in parentheses, a deduction in a
+  reconciliation), the cell is an ordinary deepKPI input entered with this build's
+  sign, and the row's comment says the filing prints it with the other sign. A 10-K
+  override is never used for that difference: it is used only where deepKPI's
+  **value** disagrees with the filing or is missing ("Never silently substitute
+  data", above). The sign is never corrected inside a formula.
 - **Reference the revenue build — do not re-derive revenue.** Every revenue figure
   this build divides by already exists in the workbook (the `Total Revenue` row, each
   `Revenue from <Stream>` row the revenue build laid, and any per-segment revenue
   subtotals). Reference those cells with
   live `=` formulas; never hardcode a revenue number or rebuild a revenue line here.
-- **Inputs vs. formulas (unchanged from the styling rules).** Only values taken
+- **Inputs vs. formulas.** Only values taken
   straight from deepKPI (each reported cost line, the reported Gross Profit and
   Operating Income used as checks, and any base-year lookback) are **input cells**
   (pale-green fill,
@@ -243,11 +241,8 @@ trigger):
   schedule in the forecast.").
 - **Label / comment / spacing discipline (same as the revenue builds).** Col C
   labels are **plain descriptive text** (the issuer's reported line name); the operand
-  recipe for each formula row goes in a **cell comment on the Col C label cell**
-  (author `Cost Build`), not in the visible label. Indentation, bold / border
-  conventions, the italic percent rows, and the one-blank-row-between-blocks rule all
-  follow `../../../_common/revelata-excel-styling-rules.md` exactly as the revenue builds
-  do.
+  recipe for each formula row goes in a **cell comment on the Col C label cell**,
+  not in the visible label. Percent rows are italic, as in the revenue builds. One blank row separates blocks, the consolidated dollar block from its percent block included (§3.2); within one segment's block the dollar walkdown and the percent walkdown are adjacent, with no blank row between them.
 - **Number format and units.** Storage, the number-format strings, and the tag grammar
   come from `../../../_common/revelata-excel-units-and-scale.md`, and every row's family
   follows from that file's Rule 4 — an input row's from its deepKPI `unit` field, a
@@ -281,15 +276,13 @@ trigger):
   `(USD in <scale>)` means the contract's Rule 2 sets the money scale; every other tag
   is written as it goes in the cell — and the note in **square brackets**: `[deepKPI
   INPUT …]` for a pulled value, `[FORMULA …]` for a computed row, `[DASH …]` for a
-  deliberately empty cell, plus styling (`SUM-BAR`, `italic`). Sub-header lines, the
+  deliberately empty cell, plus any row-kind marker (`SUM-BAR`, `italic`). Sub-header lines, the
   `<Segment 2> …` repeat markers carry no tag.
-- **Header hierarchy (per the styling contract).** Only the **ALL-CAPS `COSTS`
-  section header** gets the big-header treatment — **bold, underlined, size 16**.
-  Every **title-case sub-header beneath it** (`Consolidated Costs`,
-  `Consolidated Costs — % of revenue`, and the per-segment / per-geography headers) is **bold, underlined, size 12** at the indent
-  the contract's block-header rule gives it — the one sub-header treatment every
-  section shares (`../../../_common/revelata-excel-styling-rules.md`). Do **not** set
-  them to size 16; that big-header look is reserved for the one ALL-CAPS `COSTS` row.
+- **Header hierarchy.** The **ALL-CAPS `COSTS` section
+  header** is the one section header, and the server lays it. Every **title-case
+  header beneath it** (`Consolidated Costs`,
+  `Consolidated Costs — % of revenue`, and the per-segment / per-geography headers) is a **sub-header**: a header row, which
+  states its level in its `indent` field (`../../render-tool.md`, "Row").
 
 The sub-sections below specify each piece cell-by-cell. Build them in order; do not
 add cost lines outside this framework.
@@ -298,7 +291,7 @@ add cost lines outside this framework.
 
 ## Section 1 — Identify the operating-block line items and decide the segmentation
 
-This first section does no workbook writing of its own. It (a) reads the issuer's
+This first section lays no rows of its own. It (a) reads the issuer's
 operating block, (b) maps each line to a deepKPI series, and (c) decides **how the
 costs are segmented**, which determines whether the build is a single consolidated
 walkdown (§2 – §3 only) or a per-segment build (§4 or §5) plus a consolidated table.
@@ -382,10 +375,7 @@ Annual`, `Total operating expenses - Annual`, and the check lines `Gross profit 
 Annual` and `Income from operations - Annual` / `Operating income - Annual`.
 
 - Prefer **annual** (`- Annual`) series across the build window (the four FYs the
-  revenue build used). If the revenue build also carried a quarterly block, pull the
-  matching `- 3 Month` quarterly series onto the **same row** (annual block +
-  quarterly block), and impute any missing quarter as `Q4 = FY − Q1 − Q2 − Q3` in
-  that row's column (live formula), per the styling rules.
+  revenue build used).
 - Sanity-check each value against the series trend and the 10-K table; reject obvious
   artifacts and fall back to the 10-K figure (gold-fill override) per the time-scope
   rule above.
@@ -458,9 +448,9 @@ consolidated lines reference the segment lines.
 ### 2.1 — Layout for the dollar walkdown
 
 ```
-COSTS                                                                                  [ALL-CAPS section header — already in the scaffold]
+COSTS                                                                                  [ALL-CAPS section header — laid by the server, never a row of this build]
 
-Consolidated Costs                                                                     [sub-header: bold + underlined, size 12 — per the styling contract]
+Consolidated Costs                                                                     [sub-header]
     Cost of subscription revenue                          (USD in <scale>)             [deepKPI INPUT — issuer's line]
     Cost of professional services revenue                 (USD in <scale>)             [deepKPI INPUT]
     Cost of license / product revenue                     (USD in <scale>)             [deepKPI INPUT — if reported]
@@ -482,9 +472,8 @@ Consolidated Costs                                                              
     Memo: Operating Income modeled − reported (must ≈ 0)  (USD in <scale>)             [FORMULA check; italic; ≈ 0 every period]
 ```
 
-- Each cost line is **one row** across the period columns (annual block, then the
-  quarterly block if the revenue build carried one), per the one-row-per-series rule.
-  Do **not** fragment a line into per-period rows.
+- Each cost line is **one row** across the period columns, per the
+  one-row-per-series rule. Do **not** fragment a line into per-period rows.
 - **A line the issuer reports in some years and not others** (restructuring,
   impairment, a gain or loss on assets) keeps its row across all columns, with a
   numeric **0** in the years it was not incurred (the number format displays it as a
@@ -530,16 +519,15 @@ Consolidated Costs                                                              
 - [ ] Every line in the issuer's operating block (cost of revenue AND opex) is
       present, in the issuer's order and wording; **no** below-the-operating-line item
       was added.
-- [ ] Each cost line is **one row** (annual block; quarterly block + imputed Q4 only
-      if the revenue build carried quarterlies); historicals are deepKPI inputs
-      (green, hyperlinked).
+- [ ] Each cost line is **one row**; historicals are deepKPI inputs (green,
+      hyperlinked).
 - [ ] `Total cost of revenue` and `Total operating expenses` are **live `= SUM(...)`**;
       `Gross profit` and `Operating Income (modeled)` are **difference formulas** (bold,
-      correct borders), never hardcoded.
+      SUM-BAR), never hardcoded.
 - [ ] The `sum − reported (must = 0)` memo on cost of revenue is **0**, and the
       `modeled − reported (must ≈ 0)` memos on gross profit and operating income are
-      **≈ 0**, every period after recalculation.
-- [ ] Styling per the styling rules; after recalculation, **zero formula errors**.
+      **≈ 0**, every period in the rendered `values`.
+- [ ] `render_model` returns empty `cell_errors` (**zero formula errors**).
 
 ---
 
@@ -591,12 +579,12 @@ row, a `Revenue from <Stream>` row, or a reported segment-revenue row if present
 
 ### 3.2 — Layout for the % of revenue block
 
-Place the `% of revenue` block **immediately beneath** the matching dollar block so
-each ratio sits one row under its dollar line and in the same column. Mirror the
+Place the `% of revenue` block directly after the matching dollar block, one blank
+row between the two, each ratio in the same column as its dollar line. Mirror the
 dollar line order:
 
 ```
-Consolidated Costs — % of revenue                                                      [sub-header: bold + underlined, size 12 — per the styling contract]
+Consolidated Costs — % of revenue                                                      [sub-header]
     Cost of subscription revenue                          (% of subscription revenue)  [FORMULA hist. / red driver proj.; italic; basis in the cell comment]
     Cost of professional services revenue                 (% of professional services revenue)  [FORMULA hist. / red driver proj.; italic; basis in the cell comment]
     Cost of license / product revenue                     (% of license/product revenue)  [FORMULA hist. / red driver proj.; italic; basis in the cell comment]
@@ -641,10 +629,9 @@ in the comment.
 | `Operating margin` | | `(% of total revenue)` | `= <Operating Income (modeled), this col> ÷ <Total Revenue, this col>` | `"% of total revenue. Income from operations ÷ total revenue. A read, not a driver."` |
 
 - **Historical** % cells are **live formulas** (cost ÷ base, or subtotal ÷ revenue) —
-  black font (not green; they are derived, not inputs) — with the accounting
-  **percent** format and italic styling per the styling rules.
+  black (not green; they are derived, not inputs) — and the rows are italic.
 - **Projected** % cells for the cost lines become **red driver inputs** (the
-  assumption the analyst sets; see §8 for the driver styling and value methodology),
+  assumption the analyst sets; see §8 for the driver cells and value methodology),
   and the corresponding **dollar** line in §2 flips to `= % × revenue base`. Anchor
   each forward % on the historical trend plus management guidance (cost-of-revenue
   ratios trending with cloud-infrastructure and services-delivery leverage; S&M as the
@@ -669,9 +656,9 @@ in the comment.
       (never red drivers).
 - [ ] Historical % cells are **live formulas**; projected cost-line % cells are **red
       drivers** (§8), and the projected **$** line equals `% × revenue base`.
-- [ ] % rows use the accounting **percent** format, italic; aligned one row under (or
+- [ ] % rows are italic; aligned one row under (or
       beside) the matching dollar line, same column.
-- [ ] After recalculation, **zero formula errors**.
+- [ ] `render_model` returns empty `cell_errors` (**zero formula errors**).
 
 ---
 
@@ -700,13 +687,13 @@ depth the issuer discloses per segment) and the §3 % walkdown — for **that se
 operating costs, in the same segment order as the revenue build's per-segment blocks:
 
 ```
-<Segment> — Costs                                                                      [segment header: bold + underlined, size 12]
+<Segment> — Costs                                                                      [segment header]
     <each cost line disclosed for this segment>           (USD in <scale>)             [deepKPI INPUT — that segment's reported costs]
   Total Costs and Expenses — <Segment>                                 (USD in <scale>)             [FORMULA = SUM(this segment's cost lines); bold, SUM-BAR]
   Segment operating income — <Segment>                    (USD in <scale>)             [FORMULA = <segment revenue> − <segment total costs>, or the reported segment operating income input; bold, SUM-BAR]
   Segment operating income — <Segment> (reported)         (USD in <scale>)             [deepKPI INPUT — the reported segment operating income, where the issuer reports one]
   Memo: segment OI modeled − reported (must ≈ 0)          (USD in <scale>)             [FORMULA; italic; laid with the reported row, omitted with it where no reported figure exists]
-<Segment> — Costs as % of segment revenue                                              [sub-header: bold + underlined, size 12]
+<Segment> — Costs as % of segment revenue                                              [sub-header]
     <each line>                                           (% of <Segment> revenue)     [FORMULA = segment cost ÷ segment revenue; italic, except the D&A-type lines; basis in the cell comment]
   Segment operating margin — <Segment>                    (% of <Segment> revenue)     [FORMULA = segment operating income ÷ segment revenue; italic]
 <Segment 2> …                                                                          [repeat the whole block]
@@ -730,7 +717,9 @@ segment's revenue.
   software issuers report only segment revenue and segment operating income (not a
   full cost-line split), in which case the per-segment block is just those two lines
   and the full line-item walkdown lives in the consolidated table.
-- One blank spacer row separates each segment's block from the next.
+- One blank spacer row separates each segment's block from the next; within a
+  segment's block the dollar walkdown and the percent walkdown are adjacent, with no
+  blank row between them.
 
 ### 4.3 — The consolidated costs table (always built under Path C1)
 
@@ -739,7 +728,7 @@ segments and foots to the reported consolidated operating block. **This is the �
 §3 table, lifted to the consolidated level**, with each line summing the segments:
 
 ```
-Consolidated Costs                                                                     [sub-header: bold + underlined, size 12 — per the styling contract]
+Consolidated Costs                                                                     [sub-header]
     <each cost line that appears in the segments>         (USD in <scale>)             [FORMULA = Σ that line across segments]
     <corporate-only line, e.g. General and administrative>  (USD in <scale>)             [deepKPI INPUT — reported consolidated; see note]
     Amortization of acquired intangibles                  (USD in <scale>)             [FORMULA = Σ segment amortization, or reported consolidated input]
@@ -750,7 +739,7 @@ Consolidated Costs                                                              
   Income from operations                                  (USD in <scale>)             [FORMULA = Gross profit − Total operating expenses; bold, SUM-BAR]
     Gross profit (reported) / Operating Income (reported)  (USD in <scale>)            [deepKPI INPUT — the reported anchors, laid once beneath their modeled rows as in §2.1]
     Memo: … modeled − reported (must ≈ 0)                 (USD in <scale>)             [FORMULA checks; ≈ 0 every period; one per anchor, labeled as in §2.1]
-Consolidated Costs — % of revenue                                                      [sub-header: bold + underlined, size 12]
+Consolidated Costs — % of revenue                                                      [sub-header]
     <each line>                                           (% of <§3.1 base>)           [FORMULA = consolidated line ÷ its matched base; except the D&A-type lines; basis in the cell comment]
   Gross margin / Operating margin                         (% of total revenue)         [FORMULA reads]
 ```
@@ -786,7 +775,7 @@ memo checks.
       excluded everywhere (dash + comment); `Gross margin` / `Operating margin` reads
       present.
 - [ ] The consolidated totals trace cleanly up from the segment lines (followable
-      summation); after recalculation, **zero formula errors**.
+      summation); `render_model` returns empty `cell_errors` (**zero formula errors**).
 
 ---
 
@@ -803,11 +792,11 @@ For **each geography**, lay a self-contained §2 dollar walkdown and §3 % walkd
 that geography's operating costs (to the depth disclosed):
 
 ```
-<Geography> — Costs                                                                    [geography header: bold + underlined, size 12]
+<Geography> — Costs                                                                    [geography header]
     <each cost line disclosed for this geography>         (USD in <scale>)             [deepKPI INPUT — that geography's reported costs]
   Total Costs and Expenses — <Geography>                               (USD in <scale>)             [FORMULA = SUM(this geography's cost lines); bold, SUM-BAR]
   Operating income — <Geography>                          (USD in <scale>)             [FORMULA = <geography revenue> − <geography total costs>, or reported input; bold, SUM-BAR]
-<Geography> — Costs as % of segment revenue                                            [sub-header: bold + underlined, size 12]
+<Geography> — Costs as % of segment revenue                                            [sub-header]
     <each line>                                           (% of <Geography> revenue)   [FORMULA = geography cost ÷ geography revenue; italic, except the D&A-type lines; basis in the cell comment]
   Operating margin — <Geography>                          (% of <Geography> revenue)   [FORMULA; italic]
 <Geography 2> …                                                                        [repeat]
@@ -846,15 +835,15 @@ consolidated table is what makes the geographic build foot and traceable.
       reported Gross Profit and Operating Income (memos ≈ 0).
 - [ ] Consolidated **% table** divides by the matched base; the D&A-type lines excluded
       everywhere; `Gross margin` / `Operating margin` reads present.
-- [ ] The consolidated totals trace cleanly up from the geography totals; after
-      recalculation, **zero formula errors**.
+- [ ] The consolidated totals trace cleanly up from the geography totals;
+      `render_model` returns empty `cell_errors` (**zero formula errors**).
 
 ---
 
 ## Section 6 — Quality checks and the foot
 
-Before declaring the cost build done, verify **all** required quality checks with live
-formulas in the workbook (not by eyeballing):
+Before declaring the cost build done, verify **all** required quality checks from the
+`values` of the latest `render_model` response (not by eyeballing):
 
 ### 6.1 — Gross Profit and Operating Income foots (quality check 1)
 
@@ -881,10 +870,10 @@ and the cost lines within those segments**. Confirm:
 - The `sum − reported` / `modeled − reported` memos evaluate to **0 / ≈ 0** every
   period (completeness).
 
-### 6.3 — Final recalculation
+### 6.3 — Final render
 
-Recalculate the workbook (LibreOffice / the xlsx skill's `recalc.py`) and confirm
-**zero formula errors**, that the Gross Profit and Operating Income memos are ≈ 0 every
+Call `render_model` and confirm `cell_errors` is empty
+(**zero formula errors**), that the Gross Profit and Operating Income memos are ≈ 0 every
 historical period, and that the consolidated `sum − reported` memo on cost of revenue
 is 0 every period.
 
@@ -959,7 +948,7 @@ cells in this build an analyst is meant to dial. Every projected **dollar** cost
 computed from them, so they are the **drivers**. (The `Gross margin` and `Operating
 margin` reads are **not** drivers — they are derived from the projected dollar lines.)
 
-**Driver styling — RED font.** Mark **every forward driver cell red**, the styling rules' color for **estimated / assumption values**. This
+**Driver cells.** Every forward driver cell is a `driver` cell (`../../render-tool.md`), which the renderer shows in **red**, the color for **estimated / assumption values**. This
 makes the assumption set visible at a glance and separates the drivers an analyst may
 change from the black formula cells they should not. (Historical `% of revenue` cells
 stay **black live formulas** — they are derived, `cost ÷ base`, not drivers.)
@@ -1030,8 +1019,8 @@ columns. For **each** `% of revenue` cost line **except the D&A-type lines**:
 
 - Leave the **historical** `%` cells exactly as §3 laid them (`= cost ÷ matched
   revenue base`, black).
-- Fill the **forward** `%` cells with the §8.1 driver methodology — `N+1` = the default seed (guided, else the latest year), each later year `= the N+1 cell` — and color every forward
-  cell **red**. An episodic line takes its seed from `../episodicLines.md` instead of
+- Fill the **forward** `%` cells with the §8.1 driver methodology — `N+1` = the default seed (guided, else the latest year), each later year `= the N+1 cell` — every forward
+  cell a **red** driver. An episodic line takes its seed from `../episodicLines.md` instead of
   the default seed (§8.1); it is red and flat forward like every other driver.
 - **The D&A-type lines**: the `%` cells stay the **black formula** `= $ line ÷ Total
   Revenue` in the forward columns too — a read off the §8.3 dollars, never a driver.
@@ -1043,7 +1032,7 @@ columns. For **each** `% of revenue` cost line **except the D&A-type lines**:
 ### 8.3 — `Consolidated Costs` ($) — project each dollar cost from its driver
 
 With the drivers set, fill the forward **dollar** columns of the §2 walkdown. **Do
-not alter any historical dollar value or the historical input styling.** For each
+not alter any historical dollar value or the kind of any historical cell.** For each
 projection column:
 
 - **Each cost line except the D&A-type lines** = its **forward `% of revenue` driver
@@ -1175,14 +1164,14 @@ forward dollars are held flat at the `N` value (red driver); its `%` cell stays 
 - [ ] **Segment detail** projects **only** where the segment build exists forward;
       otherwise the segment block is blank in the projection columns while the
       consolidated block still projects.
-- [ ] After recalculation, **zero formula errors**; historical quality checks (§6) still
+- [ ] `render_model` returns empty `cell_errors` (**zero formula errors**); historical quality checks (§6) still
       pass unchanged.
 
 ---
 
 ## Section 9 — Downstream handoff
 
-After the cost build is laid down, recalculated, and the quality checks pass:
+After the cost build is laid down, rendered, and the quality checks pass:
 
 - Confirm **zero formula errors**, the **Gross Profit** and **Operating Income** memos
   ≈ 0 every historical period, and the consolidated `sum − reported` memo on cost of
@@ -1214,7 +1203,7 @@ statements, and all other sections are owned by their respective skills.*
 ## Dependencies — rows this build references but does not lay
 
 Per `../../SKILL.md` Step 4.2: this build may report a row as missing upstream only if it is
-listed here, its condition evaluates true, and no row in the owner's module matches it.
+listed here, its condition evaluates true, and no row in the owner's stage output matches it.
 Condition false means the fallback, not a finding.
 
 | Row (as referenced here) | Owner | Exists when | Fallback when the condition is false |

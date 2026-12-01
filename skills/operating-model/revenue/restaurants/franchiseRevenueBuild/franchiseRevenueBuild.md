@@ -7,7 +7,7 @@ description: >
   (its §3) or `comparableStoresBuild/` (its §4) — at the point where that build lays
   its `Revenue from Franchises` lines. It is not a route and the router never
   dispatches to it directly. Receives the resolved `company_id`, official company
-  name, workbook path (with the location roll-forward and the company-restaurant
+  name, the build directory (with the location roll-forward and the company-restaurant
   revenue lines already laid down), and the shared KPI inventory. Decides between
   two modes from the inventory: Mode A (unit-and-comp) projects the sales-linked
   franchise streams (royalties, advertising-fund contributions) as prior year ×
@@ -19,8 +19,8 @@ description: >
   no franchise comp series. The block is laid whenever the inventory carries a
   franchise-revenue series and omitted only when none exists.
   Historical values are deepKPI inputs; every total, ratio and driver is a live `=`
-  formula. Pulls series via `search_kpis` against the shared inventory; format per
-  ../../../../_common/revelata-excel-styling-rules.md.
+  formula. Pulls series via `search_kpis` against the shared inventory; composes
+  rows for `render_model`.
 ---
 
 # revenue — restaurants — franchise revenue build (shared block)
@@ -45,20 +45,23 @@ inventory can support it (Mode A) and keeps the standalone rate as the documente
 fallback (Mode B).
 
 **Inputs expected from the invoking build:** resolved `company_id`, official
-company name, the workbook path (with the location roll-forward and the invoking
+company name, the build directory (with the location roll-forward and the invoking
 build's company-restaurant revenue lines already laid down), the **shared KPI
 inventory**, and the position in the invoking build's layout where the block goes.
+The block's rows are laid inside the invoking build's stage output at that position,
+and this file's path is listed after the invoking build's in that output's `stage`.
 
 **Data source:** deepKPI only — see `../../../../_common/data-source-rules.md`. On
 failure, follow `../../../../_common/connection-failure.md`. Do **not** re-run
 `list_kpis`; pull the specific franchise-revenue and franchise-comp series with
 `search_kpis` against the shared inventory.
 
-**Formatting:** follow `../../../../_common/revelata-excel-styling-rules.md` and
-`../../../../_common/revelata-excel-units-and-scale.md` and build with the **xlsx**
-skill. One row per distinct series; deepKPI-sourced values as pale-green hyperlinked
-input cells; **every** total, ratio and driver cell a live `=` formula — never a
-hardcoded number.
+**Rows and rendering:** this block composes rows for `render_model`
+(`../../../render-tool.md`), and the server styles the sheet per
+`../../../../_common/revelata-excel-styling-rules.md`. Units and tags follow
+`../../../../_common/revelata-excel-units-and-scale.md`. One row per distinct series;
+deepKPI-sourced values as pale-green hyperlinked input cells; **every** total, ratio and
+driver cell a live `=` formula — never a hardcoded number.
 
 **Number format and units.** Storage, the number-format strings and the tag grammar
 come from `../../../../_common/revelata-excel-units-and-scale.md`, and every row's
@@ -75,16 +78,14 @@ to this block:
   `Franchise Revenue YoY %` are period-over-period changes, the case the contract's
   Rule 5 reserves the bare tag for. Each stores the decimal fraction (`-0.048`,
   not `-4.8`).
-- **`Revenue from Franchises` carries the SUM-BAR.** It is bold with a single thin
-  top border across the data columns only, per the styling rules — never a double
-  line, never a bottom border on the row above.
+- **`Revenue from Franchises` carries the SUM-BAR.** It is bold.
 
 **Reading the layout blocks (§2.2, §3.1).** Each row's annotation has two columns,
 left to right: the **Col D units tag in parentheses** — `(USD in <scale>)` means
 the contract's Rule 2 sets the money scale; every other tag is written as it goes
 in the cell — and the note in **square brackets**: `[deepKPI INPUT …]` for a pulled
 value, `[FORMULA …]` for a computed row, `driver` for a projection assumption, plus
-styling (`SUM-BAR`, `italic`).
+any row-kind marker (`SUM-BAR`, `italic`).
 
 ## Time scope and columns (match the invoking build)
 
@@ -100,7 +101,7 @@ remove periods here. All rows are annual.
 
 ---
 
-## Section 1 — Gate and mode decision (no workbook writing yet)
+## Section 1 — Gate and mode decision (no rows laid yet)
 
 Run these checks in order and state the outcome of each in one line before laying
 any row, so the decision is auditable.
@@ -271,8 +272,7 @@ projection), keeping the two rows above it and the memo below.
       `Franchise Revenue YoY %` is a memo formula in every column.
 - [ ] Labels are exactly `Revenue from Franchises` and `Franchise Revenue YoY %` — the
       invoking build's Other plug and consolidated table reference them (§4).
-- [ ] After recalculation (LibreOffice / the xlsx skill's `recalc.py`), **zero
-      formula errors**.
+- [ ] `render_model` returns empty `cell_errors` (**zero formula errors**).
 
 ---
 
@@ -318,7 +318,8 @@ grown by its own year-over-year rate.
       beneath it and the projection driver.
 - [ ] Every carried stream row is projected `= prior col × (1 + Franchise Revenue
       YoY %)`; no stream row has a blank projection cell.
-- [ ] Labels exactly as above (§4); after recalculation, **zero formula errors**.
+- [ ] Labels exactly as above (§4); `render_model` returns empty `cell_errors`
+      (**zero formula errors**).
 
 ---
 
@@ -345,7 +346,7 @@ section.
 
 ## Section 5 — Projections (forecast years)
 
-The invoking build's **Projections** section defines driver styling (red font,
+The invoking build's **Projections** section defines the driver cells (red font,
 dashed box, no fill, no hyperlink) and the default seed (`N+1` = the guided value or else the latest historical year, later years = the `N+1` cell). This block adds
 only the following:
 
@@ -386,7 +387,7 @@ only the following:
       the quarterly rate is not annualized; the `N+2` average excludes it.
 - [ ] `Revenue from Franchises` remains the explicit sum in every projection
       column; the invoking build's `components − Total (must = 0)` memo is 0.
-- [ ] Zero formula errors after `recalc.py`.
+- [ ] Zero formula errors: `render_model` returns empty `cell_errors`.
 
 ---
 
