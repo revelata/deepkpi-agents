@@ -5,7 +5,7 @@ description: >
   public company, but does not build it directly. Invoked by the `operating-model`
   orchestrator AFTER the revenue build and the depreciation schedule are fully
   done, which passes the resolved
-  `company_id`, official company name, workbook path, the shared KPI inventory,
+  `company_id`, official company name, the build directory, the shared KPI inventory,
   and the INDUSTRY already classified by `industry-classification/` (orchestrator
   Step 1.2). This skill's job is to route the cost build to the industry-specific
   sub-skill for that industry: `restaurants/` for restaurant companies, `retail/`
@@ -14,7 +14,7 @@ description: >
   software / technology companies. No other industry reaches this router.
   The industry sub-skill performs the
   actual deepKPI pulls and lays out line items beneath the `COSTS` ALL-CAPS
-  header, formatting per ../../_common/revelata-excel-styling-rules.md.
+  header, as rows for `render_model`.
 ---
 
 # costs (industry router)
@@ -57,7 +57,8 @@ If the orchestrator routed here before the revenue build completed, **stop** and
 return control — do not build costs out of order.
 
 **Inputs expected from the orchestrator:** resolved `company_id`, official company
-name, the path to the scaffold workbook (with the REVENUE section already built),
+name, the build directory (`model.json` and the stage outputs, with the REVENUE
+section already built),
 the **shared KPI inventory** from the orchestrator's `list_kpis` call, and the
 **industry determination** (restaurant / retail / software) from the
 orchestrator's Step 1.2.
@@ -77,8 +78,9 @@ REVENUE section (`../SKILL.md`, "Contract rows"), which the cost build tests its
 **Data source:** deepKPI only — see `../../_common/data-source-rules.md`. On failure,
 follow `../../_common/connection-failure.md`.
 
-**Formatting:** the downstream industry sub-skill follows
-`../../_common/revelata-excel-styling-rules.md` and builds with the **xlsx** skill.
+**Rows and rendering:** the downstream industry sub-skill composes its rows for
+`render_model` (`../render-tool.md`), and the server styles the sheet per
+`../../_common/revelata-excel-styling-rules.md`.
 
 ## Step 1 — Reuse the industry classification (do NOT re-classify)
 
@@ -96,7 +98,7 @@ If no industry determination was passed, the orchestrator skipped its Step 1.2:
 
 Based on the (already-known) industry, hand the build to exactly one sub-skill,
 passing it **all of the inputs this router received** — resolved `company_id`,
-official company name, workbook path, the shared KPI inventory, and the industry
+official company name, the build directory, the shared KPI inventory, and the industry
 determination:
 
 - **Restaurant** → invoke **`restaurants/restaurantsCosts.md`** (the restaurant
@@ -130,8 +132,8 @@ line alone (whether it builds per-location costs is decided by the
 
 The industry sub-skill is responsible for its own deepKPI pulls (using
 `search_kpis` against the shared inventory for the specific cost series it needs),
-period columns, formulas, provenance hyperlinks, and styling. This router does
-**not** write to the workbook itself; once it has routed, the industry sub-skill
+period columns, formulas, provenance hyperlinks, rows, notes and comments. This router does
+**not** lay rows itself; once it has routed, the industry sub-skill
 takes over the COSTS section build.
 
 ## Step 4 — Findings from a stage

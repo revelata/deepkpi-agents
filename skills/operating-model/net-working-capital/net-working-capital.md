@@ -4,7 +4,7 @@ description: >
   Builds the NET WORKING CAPITAL section of an operating-model workbook for a US public
   company. Invoked by the `operating-model` orchestrator LAST — AFTER the REVENUE,
   DEPRECIATION SCHEDULE, COSTS, and CONSOLIDATED FINANCIALS sections are fully built;
-  receives the resolved `company_id`, official company name, workbook path (with those
+  receives the resolved `company_id`, official company name, the build directory (with those
   four sections already laid down), the shared KPI inventory, and the INDUSTRY the
   orchestrator classified once at its Step 1.2. Like `consolidated-financials` and
   `depreciation-schedule`, this skill performs the build itself — it does NOT route to
@@ -32,15 +32,14 @@ description: >
   current AND operating. Balance-sheet line items are deepKPI inputs; driver bases
   reference rows the REVENUE, COSTS and location builds already laid, by the labels the
   map names; every total, ratio, and driver is a live `=` formula. Pulls specific series via `search_kpis` against the shared
-  inventory (never re-runs `list_kpis`). Format per
-  ../../_common/revelata-excel-styling-rules.md.
+  inventory (never re-runs `list_kpis`). Composes rows for `render_model`.
 ---
 
 # net-working-capital (working-capital builder)
 
 This sub-skill is part of the `operating-model` system and owns the **NET WORKING
 CAPITAL** section. **It is a builder, not a router** — like
-`consolidated-financials` and `depreciation-schedule`, it writes the workbook
+`consolidated-financials` and `depreciation-schedule`, it lays its rows
 itself. **There is no industry routing here**, and the mechanics below are the same
 for every industry. What differs by industry is **which lines an issuer carries and
 which upstream row each driver divides by** — a restaurant's payables are days of
@@ -118,8 +117,8 @@ If the orchestrator routed here before the four sections completed, **stop** and
 return control — do not build net working capital out of order.
 
 **Inputs expected from the orchestrator:** resolved `company_id`, official company
-name, the path to the workbook (with REVENUE, DEPRECIATION SCHEDULE, COSTS, and
-CONSOLIDATED FINANCIALS already built), the **shared KPI inventory**, and the
+name, the build directory (`model.json` and the stage outputs, with REVENUE,
+DEPRECIATION SCHEDULE, COSTS, and CONSOLIDATED FINANCIALS already built), the **shared KPI inventory**, and the
 **industry determination** (restaurant / retail / software) from the orchestrator's
 Step 1.2, which selects the driver map read at §1.5. If no industry was passed,
 **stop** and return control; do not classify here.
@@ -131,12 +130,12 @@ specific balance-sheet series with `search_kpis` against the shared inventory. T
 when deepKPI lacks a current-asset / current-liability line that the balance sheet
 clearly reports).
 
-**Formatting:** follow `../../_common/revelata-excel-styling-rules.md` and build with
-the **xlsx** skill. All conventions there apply — one row per distinct series,
-deepKPI-sourced values as pale-green hyperlinked input cells, and
-**every** total / ratio / driver cell as a live `=` formula (never a hardcoded
-number) — **except** the time scope and column layout, which this build
-**matches to the upstream sections** (next section).
+**Rows and rendering:** this build composes rows for `render_model`
+(`../render-tool.md`), and the server styles the sheet per
+`../../_common/revelata-excel-styling-rules.md`. The rows follow these rules: one row
+per distinct series, deepKPI-sourced values as pale-green hyperlinked input cells, and
+**every** total / ratio / driver cell as a live `=` formula (never a hardcoded number).
+The time scope and column layout **match the upstream sections** (next section).
 
 **Number format and units:** storage, the number-format strings, and the tag grammar
 come from `../../_common/revelata-excel-units-and-scale.md`, and every row's family
@@ -160,13 +159,10 @@ labels differ by a single word. This build makes one scale decision of its own:
   and ones, so this row does not reconcile on the page. The formula divides base-unit
   values and is exact."* Rescaling the location count instead is not an option: the
   location build displays it in ones everywhere else.
-- `DSO` / `DIO` / `DPO` rows keep a plain number format (~1 decimal); percent drivers
-  are **italic label + italic data**.
+- `DSO` / `DIO` / `DPO` rows are days, never percents; percent driver rows are
+  **italic**.
 
-## Time scope and columns (match the upstream build — overrides the common styling rules)
-
-This rule **overrides** the corresponding conventions in
-`../../_common/revelata-excel-styling-rules.md`:
+## Time scope and columns (match the upstream build)
 
 - **Use the exact period columns the REVENUE / COSTS / CONSOLIDATED FINANCIALS /
   DEPRECIATION SCHEDULE sections already used.** Every line here must sit in the
@@ -174,23 +170,15 @@ This rule **overrides** the corresponding conventions in
   practice the restaurant builds use the **four most recent fiscal years**, annual
   columns only; mirror exactly whatever timeline is already on the sheet. Do **not**
   introduce a different timeline and do **not** add periods the upstream builds did
-  not lay down. If the upstream sections carried a quarterly block, mirror it
-  (annual block, blank separator, quarterly block). (The full intended horizon is
-  the canonical **Model timeline** in the orchestrator `../SKILL.md` — the four
-  historical fiscal years plus the five projection years, `N+1 … N+5`, after the
-  last historical year; this section mirrors whatever portion of that timeline the
-  upstream builds have laid down.)
-- **Flow vs. stock (only matters if a quarterly block exists).** **Balance-sheet
-  balances** (every current operating asset and liability line) are **STOCKS** — use
-  the **period-end** value
-  directly in each column (never impute Q4 by subtraction). The **driver
-  denominators** — the revenue and cost rows the industry map names — are **FLOWS**; reference
-  the upstream rows in the matching column (the upstream builds already imputed any
-  missing quarter in their own rows). With the default annual-only timeline this
-  distinction is moot, but state it if you build quarterlies. **Important: when a
-  flow denominator is quarterly, DSO / DIO / DPO must use the matching period-day
-  count (≈ 91/92 for a quarter), NOT 365** — see §2.2 / §3.2. With annual columns,
-  use **365**.
+  not lay down. (The full intended horizon is the canonical **Model timeline** in
+  the orchestrator `../SKILL.md` — the four historical fiscal years plus the five
+  projection years, `N+1 … N+5`, after the last historical year; this section
+  mirrors whatever portion of that timeline the upstream builds have laid down.)
+- **Flow vs. stock.** **Balance-sheet balances** (every current operating asset and
+  liability line) are **STOCKS** — use the **period-end** value directly in each
+  column. The **driver denominators** — the revenue and cost rows the industry map
+  names — are **FLOWS**; reference the upstream rows in the matching column. Every
+  column is a fiscal year, so DSO / DIO / DPO use **365** days — see §2.2 / §3.2.
 
 > This build is authored section by section. The sections present here — §1 the
 > data identification / classification, §2 the Current Operating Assets build
@@ -226,13 +214,13 @@ liabilities total from the assets total in the NWC line. Be consistent sheet-wid
 
 ## The target layout
 
-The sheet shape beneath the `NET WORKING CAPITAL` ALL-CAPS header the scaffold already
-placed. Blank lines are the one-row spacers between blocks. Each block's rows, Col D
-tags, formatting and formulas are specified **once, in its own section** — build from
+The sheet shape beneath the `NET WORKING CAPITAL` ALL-CAPS header, which the server
+lays. Blank lines are the one-row spacers between blocks. Each block's rows, Col D
+tags, row kinds and formulas are specified **once, in its own section** — build from
 there; the bracketed placeholders say which.
 
 ```
-NET WORKING CAPITAL                           ← ALL-CAPS section header, already in the scaffold
+NET WORKING CAPITAL                           ← ALL-CAPS section header, laid by the server
 
   Current Operating Assets                    ← block sub-header · rows in §2.1
     [value walkdown rows — §2.1]
@@ -254,7 +242,7 @@ NET WORKING CAPITAL                           ← ALL-CAPS section header, alrea
 annotation has two columns, left to right: the **Col D units tag in parentheses** —
 `(USD in <scale>)` means the contract's Rule 2 sets the money scale; every other tag is
 written as it goes in the cell — and the note in **square brackets**: `[deepKPI INPUT
-…]` for a pulled balance, `[FORMULA = …]` for a computed row, plus any styling
+…]` for a pulled balance, `[FORMULA = …]` for a computed row, plus any row-kind marker
 (`SUM-BAR`, `italic`). Block sub-headers carry no tag.
 
 **The line items are PLACEHOLDERS and NON-EXHAUSTIVE.** The asset and liability lines
@@ -273,13 +261,11 @@ its base; the Col C label of every value row is the **issuer's balance-sheet cap
 lease liabilities, current`), and each driver row is `<that caption> — <metric>`. A
 class name appears on the sheet only when it happens to be the issuer's caption.
 
-**Header hierarchy (per the styling contract).** Only the ALL-CAPS `NET WORKING
-CAPITAL` header keeps the big-header look (**bold, underlined, size 16**). The five
-block sub-headers — `Current Operating Assets`, `Current Operating Assets —
+**Header hierarchy.** The ALL-CAPS `NET WORKING
+CAPITAL` header is the one section header, and the server lays it. The five
+block headers beneath it — `Current Operating Assets`, `Current Operating Assets —
 Drivers`, `Current Operating Liabilities`, `Current Operating Liabilities —
-Drivers`, `Net Working Capital` — are **bold, size 12, underlined, and indented
-once** — the sub-header treatment the styling contract gives every section. Do **not** set them to size
-16 (keep them size 12, not the big ALL-CAPS-header look).
+Drivers`, `Net Working Capital` — are **sub-headers, indented once**.
 
 **Two tables per side.** Each side has **one table for the
 walkdown to its total** (the value rows → the sum-bar total) and, **below it, a
@@ -288,14 +274,13 @@ second table with each of the drivers** for the respective line items. The value
 
 ---
 
-## Section 1 — Identify, classify, and pull the deepKPI series (no workbook writing yet)
+## Section 1 — Identify, classify, and pull the deepKPI series (no rows laid yet)
 
 This first section writes nothing. It (a) reads the issuer's balance sheet, (b)
 applies the **current AND operating** filters to decide which lines belong, and (c)
 maps each surviving line to a deepKPI series pulled with `search_kpis` against the
 **shared inventory** (never `list_kpis`). Pull **annual** (`- Annual`) series across
-the build window; add the matching `- 3 Month` quarterly series only if the upstream
-timeline carried a quarterly block.
+the build window.
 
 ### 1.1 — Where the balance-sheet lines live in the shared inventory
 
@@ -443,7 +428,7 @@ table beneath it.
 ### 2.1 — The value walkdown for Assets
 
 ```
-  Current Operating Assets                                                       [bold sub-header, size 12, underlined]
+  Current Operating Assets                                                       [sub-header]
     Accounts Receivables                              (USD in <scale>)           [deepKPI INPUT — balance-sheet stock; label = the issuer's caption, this name is the class — §1.1]
     Inventory                                         (USD in <scale>)           [deepKPI INPUT]
     Prepaid Expenses                                  (USD in <scale>)           [deepKPI INPUT]
@@ -458,12 +443,10 @@ table beneath it.
 | `Memo: <item> inside <balance>` *(italic, beneath the balance it sits in)* | DATA_DEPENDENT | `(USD in <scale>)` | laid only when the filing discloses a one-off non-trade item inside that balance (§7.1): the item's amount, hyperlinked to the disclosure, in the year(s) given; dashes elsewhere; not summed into the total | `"<item> included in <balance> at FY<N>, per <note>. Shown so the year's days read as reported; the forward driver is seeded net of it."` |
 | `Total Current Operating Assets` | | `(USD in <scale>)` | `= SUM(` the asset rows above `)` | `"Σ of the current operating assets. Current AND operating only — excludes cash, short-term investments, and any non-operating current asset."` |
 
-- Each asset line is **one row** across the period columns (annual block, then the
-  quarterly block if the upstream sections carried one), per the one-row-per-series
-  rule. Do **not** fragment a line into per-period rows.
-- `Total Current Operating Assets` carries the **SUM-BAR** styling (bold; a single thin
-  top border across the data columns — never a double line, never a bottom border on the
-  row above) and is a **live `= SUM(...)`** — never an input, never hardcoded.
+- Each asset line is **one row** across the period columns, per the
+  one-row-per-series rule. Do **not** fragment a line into per-period rows.
+- `Total Current Operating Assets` is bold, carries the **SUM-BAR**, and is a
+  **live `= SUM(...)`** — never an input, never hardcoded.
 
 ### 2.2 — The Drivers table for Assets
 
@@ -476,7 +459,7 @@ the base for each line come from the **industry map's §2**; put the full formul
 recipe in the Col C cell comment.
 
 ```
-  Current Operating Assets — Drivers                                             [bold sub-header, size 12, underlined]
+  Current Operating Assets — Drivers                                             [sub-header]
     Total Costs and Expenses (recurring)              (USD in <scale>)           [FORMULA = Total Costs and Expenses − SUM(lines the cost build seeds at zero); ONLY where the cost hand-back lists such a line (§1.5); the base of every % of Total Costs driver and every fallback on that total]
     Accounts Receivables — DSO                        (days)                     [FORMULA; label = <the value row's caption> — DSO]
     Inventory — DIO                                   (days)                     [FORMULA]
@@ -489,7 +472,7 @@ The driver kinds, with the base row supplied by the map:
 | Driver kind | Col C label | Units (Col D) | Cell, every period column | Comment on the Col C label cell |
 |---|---|---|---|---|
 | the recurring cost base | `Total Costs and Expenses (recurring)` *(first row of the block; not a driver; black)* | `(USD in <scale>)` | **DATA_DEPENDENT** — laid only where the cost hand-back lists a line seeded at zero forward that is non-zero in some historical column (§1.5): `= <Total Costs and Expenses, this col> − SUM(<each such line, this col>)` in **every** column, the lines referenced by key in the COSTS section | `"Total Costs and Expenses less the lines carried at zero forward (<line>, <line>). The base of every cost-based driver below, so the ratio stands on the costs the model carries forward; equals Total Costs and Expenses in every projection year."` |
-| days of a flow | `<line> — DSO` / `<line> — DIO` | `(days)` | `= <line, this col> ÷ <base row, this col> × 365` | `"DSO (or DIO) = <line> ÷ <base row> × 365. Days of <base> tied up in <line>."` — name the base row as laid. 365 for annual columns; the period-day count (~91) for quarterly columns. |
+| days of a flow | `<line> — DSO` / `<line> — DIO` | `(days)` | `= <line, this col> ÷ <base row, this col> × 365` | `"DSO (or DIO) = <line> ÷ <base row> × 365. Days of <base> tied up in <line>."` — name the base row as laid. |
 | share of a flow | `<line> — % of <Base>` | `(% of <base>)` — the tag names the row divided by: `(% of recurring total costs)` where the base is the recurring row | `= <line, this col> ÷ <base row, this col>` | `"% of <base> = <line> ÷ <base row>."` Where the base is `Total Costs and Expenses` or its recurring row, add the map's caveat that the row includes D&A. |
 | held flat | *(no driver row)* | — | — | The balance's own `N+1` cell is the driver (§7.2). Used for `Income Tax Receivables`: no tax line exists in the model (the income statement stops at EBITDA), so the balance is held at its year-`N` value — the standard fallback; say so in the value row's comment. |
 
@@ -498,15 +481,12 @@ The driver kinds, with the base row supplied by the map:
   Costs and Expenses (recurring)` where that row is laid (§1.5); `Inventory — DIO`
   divides by the cost-of-sales line the map names. Every further asset line takes the
   driver and base its map row gives.
-- **DSO / DIO** rows are **days** — a plain number (format to ~1 decimal), **not** a
-  percent. **`% of …`** rows use the accounting **percent** format and are **italic**
-  per the styling rules.
+- **DSO / DIO** rows are **days**, **not** a
+  percent. **`% of …`** rows are **italic**.
 - Every denominator is a **live reference** to the upstream row, in the **same
   column** — never re-keyed. The numerator is the value row directly above in this
   section.
-- **Period-day count.** With the default **annual** columns, use **365**. If a
-  quarterly block exists, DSO/DIO in the quarterly columns must use the quarter's
-  day count (≈ 91/92), not 365 — state the choice in the comment.
+- **Period-day count.** Every column is a fiscal year: use **365**.
 - These drivers are the **projection drivers**: in any projected period the model
   inverts them (`line = driver ÷ 365 × base` for a days driver; `line = driver × base`
   for a share — §7.2). Build them as the live ratio for **every historical period**;
@@ -526,7 +506,7 @@ shape: the **value walkdown** to `Total Current Operating Liabilities`, then the
 ### 3.1 — The value walkdown for Liabilities
 
 ```
-  Current Operating Liabilities                                                  [bold sub-header, size 12, underlined]
+  Current Operating Liabilities                                                  [sub-header]
     Accounts Payable                                  (USD in <scale>)           [deepKPI INPUT; label = the issuer's caption, this name is the class — §1.1]
     Operating Lease Liabilities                       (USD in <scale>)           [deepKPI INPUT — CURRENT portion only]
     Accrued Expenses                                  (USD in <scale>)           [deepKPI INPUT — e.g. accrued payroll]
@@ -548,8 +528,7 @@ shape: the **value walkdown** to `Total Current Operating Liabilities`, then the
 
 - Carry every liability as a **positive magnitude** (a balance), per the sign
   conventions. `Total Current Operating Liabilities` is a live `= SUM(...)` with the
-  SUM-BAR styling (a single thin top border across the data columns — never a double
-  line, never a bottom border on the row above).
+  SUM-BAR.
 
 ### 3.2 — The Drivers table for Liabilities
 
@@ -559,7 +538,7 @@ line name + metric, recipe in the cell comment. The metric and the base for each
 line come from the **industry map's §2**.
 
 ```
-  Current Operating Liabilities — Drivers                                        [bold sub-header, size 12, underlined]
+  Current Operating Liabilities — Drivers                                        [sub-header]
     Accounts Payable — DPO                            (days)                     [FORMULA — base per the map: the cost-of-sales line, or Total Costs and Expenses]
     Operating Lease Liabilities — per Company-Operated Location (USD thousands per location)  [FORMULA — or `— % of Total Costs` where no location count exists]
     Accrued Expenses — % of Total Costs               (% of total costs)         [FORMULA; italic]
@@ -571,13 +550,12 @@ The driver kinds, with the base row supplied by the map:
 
 | Driver kind | Col C label | Units (Col D) | Cell, every period column | Comment on the Col C label cell |
 |---|---|---|---|---|
-| days of a flow | `<line> — DPO` | `(days)` | `= <line, this col> ÷ <base row, this col> × 365` | `"DPO = <line> ÷ <base row> × 365. Days of <base> owed."` — name the base row as laid. 365 annual; ~91 quarterly. |
+| days of a flow | `<line> — DPO` | `(days)` | `= <line, this col> ÷ <base row, this col> × 365` | `"DPO = <line> ÷ <base row> × 365. Days of <base> owed."` — name the base row as laid. |
 | share of a flow | `<line> — % of <Base>` | `(% of <base>)` — the tag names the row divided by: `(% of recurring total costs)` where the base is the recurring row | `= <line, this col> ÷ <base row, this col>` | `"% of <base> = <line> ÷ <base row>."` D&A caveat where the base is `Total Costs and Expenses` or its recurring row. |
 | per location | `Operating Lease Liabilities — per Company-Operated Location` | `(USD thousands per location)` | `= <Operating Lease Liabilities, this col> ÷ <Company-Operated EOP Balance (Total), this col>` | `"Current operating lease liability per company-operated location = liability ÷ the location build's consolidated company-operated EOP count. Same company-operated universe."` |
 | held flat | *(no driver row)* | — | — | `Income Tax Payable`: the `N+1` cell is the driver, seeded to the year-`N` value (§7.3) — no tax line in the model; say so in the value row's comment. |
 
-- **DPO** rows are **days** (plain number, ~1 decimal). **`% of …`** rows use the
-  accounting **percent** format, **italic**.
+- **DPO** rows are **days**. **`% of …`** rows are **italic**.
 - Every denominator is a **live reference** to the upstream row in the same column —
   never re-keyed. Wherever this section or the map names `Total Costs and Expenses`
   as a base, the base is `Total Costs and Expenses (recurring)` when that row is laid
@@ -605,8 +583,8 @@ Lay this block last, beneath the liabilities drivers (one blank spacer row). It 
 **three lines** — the sub-header and **two** data rows:
 
 ```
-  Net Working Capital                                                            [bold sub-header, size 12, underlined]
-    Net Working Capital (NWC)                         (USD in <scale>)           [FORMULA = Total Current Operating Assets − Total Current Operating Liabilities; SUM-BAR]
+  Net Working Capital                                                            [sub-header]
+    Net Working Capital (NWC)                         (USD in <scale>)           [FORMULA = Total Current Operating Assets − Total Current Operating Liabilities; bold, SUM-BAR]
     Change in NWC                                     (USD in <scale>)           [FORMULA = this period's NWC − prior period's NWC; blank in the first historical year]
 ```
 
@@ -616,7 +594,7 @@ Lay this block last, beneath the liabilities drivers (one blank spacer row). It 
 | `Change in NWC` | | `(USD in <scale>)` | **first** period column: **blank / dash** (no prior year). Every **later** column: `= <Net Working Capital (NWC), this col> − <Net Working Capital (NWC), the immediately prior period column>` | `"Change in NWC = current-period NWC − prior-period NWC. Blank in the first historical year (no prior period). A positive change = cash USE; a negative change = cash SOURCE."` |
 
 - `Net Working Capital (NWC)` is a **live subtraction** of the two totals above
-  (style it as a SUM-BAR / bold subtotal). It is **signed** — do not force it
+  (a bold subtotal with the SUM-BAR). It is **signed** — do not force it
   positive.
 - `Change in NWC` is **blank (dash)** in the **first historical column** (no prior
   period) and a **live difference** of this and the prior column's NWC in every later
@@ -627,7 +605,7 @@ Lay this block last, beneath the liabilities drivers (one blank spacer row). It 
 
 ## Section 5 — Quality checks and the foot
 
-Verify with **live formulas in the workbook** (not by eye) before declaring done:
+Verify from the latest `render_model` response (`values`, `findings`) and the stage output (not by eye) before declaring done:
 
 - **Classification is clean.** Every value row is **current AND operating** (§1.1).
   No cash, short-term investments, debt / notes / loans, current portion of finance
@@ -649,7 +627,7 @@ Verify with **live formulas in the workbook** (not by eye) before declaring done
 - **Every driver references the base row the industry map names, in the right
   column.** DSO ÷ `Total Revenue`; DIO and DPO ÷ the map's base; `% of <base>` ÷ that
   base; per-location ÷ the location build's consolidated company-operated EOP count.
-  DSO/DIO/DPO multiply by the correct **period-day count** (365 annual; ~91 quarterly).
+  DSO/DIO/DPO multiply by the **period-day count**, 365.
   All are live references — no re-keyed denominators.
 - **Drivers are sane, by the map's §4 ranges.** Each map states the days and
   percentages its industry typically shows and the sign of NWC it expects (negative
@@ -658,10 +636,10 @@ Verify with **live formulas in the workbook** (not by eye) before declaring done
   series that was not converted to base units on ingest (Rule 1 of
   `../../_common/revelata-excel-units-and-scale.md` — fix the stored value, never the
   formula) or a wrong base row.
-- **No hardcodes; recalc clean.** Every total / ratio / driver / NWC / change cell is a
+- **No hardcodes; render clean.** Every total / ratio / driver / NWC / change cell is a
   live formula; only deepKPI-sourced balance-sheet inputs are literal values, each green
-  and hyperlinked (or gold-fill for a §1.4 filing override). Recalculate the workbook
-  (LibreOffice / the xlsx skill's `recalc.py`) and confirm **zero formula errors** and
+  and hyperlinked (or gold-fill for a §1.4 filing override). Call `render_model`
+  and confirm `cell_errors` is empty (**zero formula errors**) and
   that the totals and NWC identity hold every period.
 
 ---
@@ -728,7 +706,7 @@ per Company-Operated Location` — is a model **assumption**. They are the only 
 this section an analyst is meant to dial; every projected balance-sheet **value** (and
 therefore both totals and NWC) is computed from them.
 
-**Driver styling — RED font.** Mark **every forward driver cell red**, the styling rules' color for **estimated / assumption values**. This
+**Driver cells.** Every forward driver cell is a `driver` cell (`../render-tool.md`), which the renderer shows in **red**, the color for **estimated / assumption values**. This
 makes the assumption set visible at a glance and separates the drivers an analyst may
 change from the black formula cells they should not.
 **Historical** driver cells stay **black live formulas** — they are *derived*
@@ -787,10 +765,10 @@ formula** cells.
   analyst may **override any driver cell** by typing a value over the formula; the
   cell stays red to signal it is an assumption.
 
-- **Number formats are unchanged.** A red driver keeps the format its historical row
-  already used: `DSO` / `DIO` / `DPO` stay a plain number of days (~1 decimal); the
-  `% of Total Costs` / `% of Revenue` rows stay accounting-percent; the per-location driver
-  stays USD thousands per location. Only the **font color** turns red.
+- **A driver cell changes nothing else about its row.** The row keeps its Col D tag in
+  every column, and the number format follows from the tag: `DSO` / `DIO` / `DPO` stay
+  days, the `% of Total Costs` / `% of Revenue` rows stay percents, and the per-location
+  driver stays USD thousands per location.
 
 ### 7.2 — Current Operating Assets (forward) — invert each driver into its value
 
@@ -812,9 +790,8 @@ Expenses` there; the two sides of every ratio always name the same row:
   <any further asset line>      =  its driver inverted against the base the map names: ÷ 365 × base for a days driver; × base for a share
 ```
 
-- **Day count.** With the default **annual** columns, divide DSO/DIO by **365**. If a
-  quarterly block was projected, use that quarter's day count (~91/92) — the same rule
-  §2.2 applies to the historical ratio.
+- **Day count.** Divide DSO/DIO by **365**, the day count §2.2 applies to the
+  historical ratio.
 - **`Total Current Operating Assets`** — **do not change its formula.** It stays the
   same `= SUM(asset lines above)` carried into each forward column (black, sum-bar).
   It simply sums the now-computed forward values.
@@ -867,9 +844,9 @@ every forward column:
 
 ### 7.5 — Forward checks
 
-Verify with live formulas (not by eye) before declaring the projection done:
+Verify from the latest `render_model` response and the stage output (not by eye) before declaring the projection done:
 
-- **Styling.** Every forward **driver** cell is **red**; every forward **value**,
+- **Cell kinds.** Every forward **driver** cell is **red**; every forward **value**,
   both totals, the NWC line, and `Change in NWC` are **black live formulas**. No green
   inputs and **no hyperlinks** appear in the forward value rows (they are computed, not
   pulled from deepKPI).
@@ -892,8 +869,8 @@ Verify with live formulas (not by eye) before declaring the projection done:
   normalized figure the seed ladder put there), so it sits in the same band as the
   latest actuals (low DSO/DIO, higher DPO for a cash operator), and forward NWC stays
   the same sign and scale as recent actuals (often still **negative** for restaurants
-  — normal). Recalculate and confirm **zero formula
-  errors**.
+  — normal). Call `render_model` and confirm `cell_errors` is empty (**zero formula
+  errors**).
 
 ### 7.6 — Worked illustration (projection mechanics)
 
@@ -909,8 +886,8 @@ Totals, NWC and Change in NWC carry their historical formulas forward unchanged.
 
 ## Section 8 — Downstream handoff
 
-This is the **final** section of the operating model. After it is laid down,
-recalculated, and the checks pass:
+This is the **final** section of the operating model, so its render sets `file: true`
+(`../SKILL.md`, "Build mechanics"). After it is laid down, rendered, and the checks pass:
 
 - Confirm **zero formula errors**; both totals foot (`= SUM`), the NWC identity holds
   (`= Total Current Operating Assets − Total Current Operating Liabilities`) every
@@ -941,7 +918,7 @@ depreciation schedule, and all other sections are owned by their respective skil
 ## Dependencies — rows this build references but does not lay
 
 Per `../SKILL.md` Step 4.2: this build may report a row as missing upstream only if it is
-listed here, its condition evaluates true, and no row in the owner's module matches it.
+listed here, its condition evaluates true, and no row in the owner's stage output matches it.
 Condition false means the fallback, not a finding.
 
 | Row (as referenced here) | Owner | Exists when | Fallback when the condition is false |

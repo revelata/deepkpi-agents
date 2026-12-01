@@ -5,7 +5,7 @@ description: >
   Invoked by the revenue router (`revenue/revenue.md`) once the company has been
   classified as a restaurant business. This skill does NOT build the revenue
   model itself. It receives the resolved `company_id`, official company name,
-  workbook path, and the shared KPI inventory; FIRST, if the inventory contains
+  the build directory, and the shared KPI inventory; FIRST, if the inventory contains
   a total location count KPI, it invokes `locationBuild/locationBuild.md` to lay
   down the restaurant unit roll-forward; THEN it evaluates which restaurant-
   revenue KPIs are available and routes the build to exactly one sub-build sub-
@@ -14,8 +14,8 @@ description: >
   + location count, without cohort dollars), `revenuePerRestaurantBuild/`
   (revenue + total location count only), or `other/` (catch-all). The chosen sub-
   skill performs the actual revenue deepKPI pulls
-  and lays out line items beneath the `REVENUE` ALL-CAPS header, formatting per
-  ../../../_common/revelata-excel-styling-rules.md.
+  and lays out line items beneath the `REVENUE` ALL-CAPS header, as rows for
+  `render_model`.
 ---
 
 # revenue — restaurants (location build + build-type router)
@@ -47,15 +47,15 @@ where reported, as a segment on its own growth rate); the revenue build is
 delegated to one of the four revenue sub-builds.
 
 **Inputs expected from the parent router:** resolved `company_id`, official
-company name, the path to the scaffold workbook, and the **shared KPI
-inventory**.
+company name, the build directory (`model.json` and the stage outputs), and the
+**shared KPI inventory**.
 
 **Data source:** deepKPI only — see `../../../_common/data-source-rules.md`. On
 failure, follow `../../../_common/connection-failure.md`.
 
-**Formatting:** the downstream sub-builds follow
-`../../../_common/revelata-excel-styling-rules.md` and build with the **xlsx**
-skill.
+**Rows and rendering:** the downstream sub-builds compose their rows for `render_model`
+(`../../render-tool.md`), and the server styles the sheet per
+`../../../_common/revelata-excel-styling-rules.md`.
 
 ## Step 1 — Location build (conditional)
 
@@ -70,7 +70,7 @@ similar total-units series.
 
 - **If at least one total location count KPI is present in the inventory →**
   invoke **`locationBuild/locationBuild.md`**, passing it the resolved
-  `company_id`, official company name, workbook path, and the shared KPI
+  `company_id`, official company name, the build directory, and the shared KPI
   inventory. The location build will lay down the per-concept restaurant unit
   roll-forward (Locations, Openings, Closures) beneath the `REVENUE` ALL-CAPS
   header. When it returns, **continue** to Step 2.
@@ -307,7 +307,7 @@ revenue-per-restaurant criteria are satisfied, route to the catch-all
 ## Step 3 — Route to the sub-build
 
 Hand the build to exactly one sub-skill, passing it **all of the inputs this
-router received** — resolved `company_id`, official company name, workbook path
+router received** — resolved `company_id`, official company name, the build directory
 (with the unit roll-forward already laid down if Step 1 ran), and the shared KPI
 inventory — plus a note of **which KPIs satisfied the criteria** for the chosen
 build type.
@@ -330,8 +330,8 @@ auditable.
 
 The chosen sub-build is responsible for its own deepKPI pulls (using
 `search_kpis` against the shared inventory for the specific series it needs),
-period columns, formulas, provenance hyperlinks, and styling for the revenue
-section. This router does **not** write to the workbook itself; once it has
+period columns, formulas, provenance hyperlinks, rows, notes and comments for the
+revenue section. This router does **not** lay rows itself; once it has
 invoked the location build (if applicable) and routed, the revenue sub-build
 takes over the rest of the REVENUE section.
 
@@ -353,8 +353,9 @@ routing belongs to this router. On receiving that outcome:
    "Revenue: modeled on comparable-sales growth because the filing discloses no
    cohort dollars."
 2. **Drop every row the aborted build laid.** Under the compose-then-render
-   mechanic (`../../SKILL.md`, "Build mechanics") omit that build's section module
-   from the parts and re-render; the location build's rows are untouched.
+   mechanic (`../../SKILL.md`, "Build mechanics") delete that build's stage output
+   and, where a stage output remains, render again; the location build's rows are
+   untouched.
 3. **Re-evaluate Step 2 with the aborted build excluded**, applying the same
    criteria in the same order, and hand off per Step 4. The hand-back is what
    excludes the build, not a new criterion: the router tests only what the

@@ -53,7 +53,7 @@ apply to a single request — chain through all that fit.
 | Pull **full filing markdown** into chat, **verbatim SEC text**, quotes, MD&A / risk-factor language, or "what did they say" | `filing` — **before any web/SEC.gov**: `list_sec_filing_markdowns` (free) → `get_sec_filing_markdown` (10 credits). Return full markdown when they want the document; blockquoted excerpts for quote-style asks; no paraphrase as quotes |
 | Derive missing Q4 numbers, a segment remainder, or per-unit economics (ASP, ARPU, AUV, take rate) | `implied-metric` |
 | Split annual forecasts into quarterly estimates / seasonality patterns | `seasonality` |
-| **Build an operating model** in Excel — scaffold plus revenue, costs, consolidated financials, depreciation, NWC | `operating-model` — orchestrates section sub-skills; read `kpi` for raw pulls only when the user wants data without the full model workflow |
+| **Build an operating model** in Excel — revenue, costs, consolidated financials, depreciation, NWC, for a restaurant, retail or software company | `operating-model` — orchestrates section sub-skills; read `kpi` for raw pulls only when the user wants data without the full model workflow |
 | Produce an Excel workbook (.xlsx) from deepKPI data (not a full operating model) | Whichever data skill applies (`kpi`, `seasonality`, etc.); then follow `../_common/revelata-excel-styling-rules.md` |
 | Pressure-test a sell-side / analyst report against SEC filing data (HTML report, Chart.js, provenance links) | `pressure-test` |
 | **Peers / comps**, **benchmark** a company, **most similar** public companies, or operational comp sets | `benchmark` — always read the `kpi` skill first for KPI mechanics |
@@ -125,10 +125,11 @@ earnings call prep.  Contains a company summary, snapshot of key financials
 and operational KPIs, etc. 
 
 **`operating-model`** — Full operating-model orchestrator: resolve the company,
-lay down a styled Excel scaffold (Revenue, Costs, Consolidated Financials,
-Depreciation Schedule, Net Working Capital), discover the KPI inventory once via
-`list_kpis`, then hand each section to its sub-skill (`revenue/`, `costs/`,
-`consolidated-financials/`, etc.). Industry-specific revenue and cost builds
-(e.g. restaurants) route automatically. Uses `../_common/revelata-excel-styling-rules.md`
-and the xlsx skill throughout. For a single section only, still resolve the
-company and run KPI discovery before routing.
+classify its industry (restaurant, retail or software; any other stops with no
+workbook), discover the KPI inventory once via `list_kpis`, then hand each of the
+five sections (Revenue, Costs, Consolidated Financials, Depreciation Schedule, Net
+Working Capital) to its sub-skill (`revenue/`, `costs/`,
+`consolidated-financials/`, etc.). Industry-specific revenue and cost builds route
+automatically. The workbook is rendered and audited by the deepKPI server's
+`render_model` tool, not by the xlsx skill. The model is always built whole, end to
+end; it is not built one section at a time.

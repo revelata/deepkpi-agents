@@ -10,19 +10,19 @@ Authentication is via **OAuth** with your Revelata account. For manual MCP serve
 
 ## Skills
 
-| Skill | What it does |
-|---|---|
-| `kpi` | Pulls structured KPI time series for US public companies from SEC filings; supports Excel export. |
-| `company-summary` | Describes a company's business and segment / geography structure; supports thematic "who does X?" discovery. |
-| `filing` | Pulls clean SEC filing markdown into chat; extracts verbatim quotes from MD&A, risk factors, footnotes. |
-| `seasonality` | Computes seasonal quarterly ratios from historical actuals; splits annual forecasts into quarterly estimates; outputs an Excel workbook. |
-| `implied-metric` | Derives metrics that aren't directly reported — Q4 from FY−(Q1+Q2+Q3), segment remainders, per-unit economics (ARPU, ASP, AUV), take rates. |
-| `pressure-test` | Pressure-tests analyst reports against SEC filing data; outputs an interactive HTML report with claim-by-claim evidence and provenance hyperlinks. |
-| `benchmark` | Performs operational peer / comp discovery via deepKPI semantic search; aligns KPI fingerprints, generates segment sub-benchmarks, supports HTML and Excel output. |
-| `tearsheet` | Outputs a one-page pre-earnings tearsheet — quarterly financials, revenue-driver KPIs, and bull / bear tensions; outputs an HTML report. |
-| `operating-model` | Builds a full operating model in Excel from deepKPI: scaffold plus revenue, costs, consolidated financials, depreciation, and net working capital sections. |
-| `ideas` | Guides users without a specific company or thesis through idea generation — interactive interview, screen, and deep-dive. |
-| `revelata` | Orchestrates complex multi-step research that crosses multiple workflows. |
+| Skill             | What it does                                                                                                                                                                                        |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `kpi`             | Pulls structured KPI time series for US public companies from SEC filings; supports Excel export.                                                                                                   |
+| `company-summary` | Describes a company's business and segment / geography structure; supports thematic "who does X?" discovery.                                                                                        |
+| `filing`          | Pulls clean SEC filing markdown into chat; extracts verbatim quotes from MD&A, risk factors, footnotes.                                                                                             |
+| `seasonality`     | Computes seasonal quarterly ratios from historical actuals; splits annual forecasts into quarterly estimates; outputs an Excel workbook.                                                            |
+| `implied-metric`  | Derives metrics that aren't directly reported — Q4 from FY−(Q1+Q2+Q3), segment remainders, per-unit economics (ARPU, ASP, AUV), take rates.                                                         |
+| `pressure-test`   | Pressure-tests analyst reports against SEC filing data; outputs an interactive HTML report with claim-by-claim evidence and provenance hyperlinks.                                                  |
+| `benchmark`       | Performs operational peer / comp discovery via deepKPI semantic search; aligns KPI fingerprints, generates segment sub-benchmarks, supports HTML and Excel output.                                  |
+| `tearsheet`       | Outputs a one-page pre-earnings tearsheet — quarterly financials, revenue-driver KPIs, and bull / bear tensions; outputs an HTML report.                                                            |
+| `operating-model` | Builds a full operating model in Excel using deepKPI: revenue, costs, consolidated financials, depreciation, and net working capital sections. Supports software, restaurant, and retail companies. |
+| `ideas`           | Guides users without a specific company or thesis through idea generation — interactive interview, screen, and deep-dive.                                                                           |
+| `revelata`        | Orchestrates complex multi-step research that crosses multiple workflows.                                                                                                                           |
 
 ## Installation
 
@@ -33,9 +33,9 @@ We integrate into the following agentic frameworks:
 Install the plugin via our third-party marketplace:
 
 1. In Claude Desktop, open **Customize → Plugins → Add Marketplace**
-2. **Add from a repository**, and enter **`revelata/deepkpi-agents`**
+2. **Add from a repository**, and enter `revelata/deepkpi-agents`
 3. **Turn off** "automatic syncing" and then click **Sync**
-4. Then **Add** the **`Revelata`** plugin
+4. Then **Add** the `Revelata` plugin
 
 **Connect the deepKPI connector.** Claude installs a plugin's connector separately from the plugin, so connect it once to finish setup:
 
@@ -60,7 +60,7 @@ The MCP OAuth flow runs in your browser on first use.
 Install as a plugin from the Revelata marketplace (skills + deepKPI MCP together):
 
 1. In **ChatGPT desktop**, open **Plugins**.
-2. **Add a marketplace** and use the GitHub source: **`revelata/deepkpi-agents`**.
+2. **Add a marketplace** and use the GitHub source: `revelata/deepkpi-agents`.
 3. Install the **Revelata deepKPI** (`revelata`) plugin from that marketplace.
 4. Complete **OAuth** when prompted (sign in with your Revelata account).
 

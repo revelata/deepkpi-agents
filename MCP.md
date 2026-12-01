@@ -146,13 +146,29 @@ Fetches the markdown content for a specific SEC filing.
 
 ---
 
+### `render_model`
+
+Use this only through the **`operating-model`** skill.
+
+Renders and audits an Excel operating model. The **`operating-model`** skill composes the model as a JSON document; this tool lays it out as one worksheet, computes every formula, checks the result against the skill's rules, and returns the computed values and the audit's findings. On request it also returns a link to the finished `.xlsx` file. It reads no deepKPI data and is stateless.
+
+**Parameters:** the document's fields — `schema_version` (string), `plugin_version` (string), `company` (object), `timeline` (object), `title` (string), `stages` (array) — plus `filename` (string, ending in `.xlsx`) and `file` (optional boolean, default `false`; a file is produced only for a complete model).
+
+**Returns:** A JSON object with `values`, `cell_errors`, `findings`, `flags`, a `magnitude` line and, when a file was requested and no formula is in error, `download` with a `url` and its `expires_at`. The returned `url` expires in seven days. A document that cannot be rendered returns `ok: false` with a list of errors, each with a code and a message.
+
+**Credits:** None — free.
+
+**Agent workflow:** the **`operating-model`** skill.
+
+---
+
 ## Troubleshooting
 ### Authentication issues
 
 | Symptom | What to try |
 |---------|-------------|
 | Redirect loop or “access denied” | Confirm you’re signed into the expected Revelata account. |
-| Connector works but **search** / **summary** / **filing markdown** calls fail | You may be out of **credits**. **`list_kpis`**, **`query_company_id`**, and **`list_sec_filing_markdowns`** are free. **`search_kpis`** uses **1 credit per result**; **`company_summary_search`** uses **1 credit per company** returned; **`get_company_summary`** and **`get_company_segments`** each use **3 credits** on success; **`get_sec_filing_markdown`** uses **10 credits** on success. Check your balance at [AI credits](https://www.revelata.com/ai-credits). Note that all accounts receive 100 free credits each month. |
+| Connector works but **search** / **summary** / **filing markdown** calls fail | You may be out of **credits**. **`list_kpis`**, **`query_company_id`**, **`list_sec_filing_markdowns`** and **`render_model`** are free. **`search_kpis`** uses **1 credit per result**; **`company_summary_search`** uses **1 credit per company** returned; **`get_company_summary`** and **`get_company_segments`** each use **3 credits** on success; **`get_sec_filing_markdown`** uses **10 credits** on success. Check your balance at [AI credits](https://www.revelata.com/ai-credits). Note that all accounts receive 100 free credits each month. |
 
 ---
 
@@ -161,6 +177,12 @@ Fetches the markdown content for a specific SEC filing.
 - Use **HTTPS** only for the MCP endpoint.
 - Allow outbound **HTTPS** to your MCP host; some corporate networks interfere with long-lived streaming — try another network to test.
 - If auth hangs, try toggling **VPN**.
+
+---
+
+### The operating-model skill says the connector needs updating
+
+The **`operating-model`** skill needs the server's **`render_model`** tool. If your client connected before that tool existed, its tool list is out of date: reconnect the connector (in Claude Code, run `/mcp` and reconnect the **revelata** server; in Claude, disconnect and reconnect the Revelata deepKPI connector) and start again. If the skill reports that its plugin version is not supported, update the plugin to a version the message lists.
 
 ---
 

@@ -18,7 +18,10 @@ of truth** for deepKPI `.xlsx` structure and visuals.
 
 Always invoke the **xlsx skill** for spreadsheet output — it governs formula
 discipline, tooling, and general conventions. The sections below add **financial /
-deepKPI-specific** requirements on top.
+deepKPI-specific** requirements on top. The one exception is the **operating-model**
+skill: there the deepKPI server's `render_model` tool is the renderer this file
+refers to, it implements this contract when it renders the sheet, and the agent
+applies none of it by hand.
 
 ## DeepKPI Excel export spec
 
@@ -190,13 +193,14 @@ Format all output spreadsheets as a **revenue build model**:
   underlined**, and **font size 16**  (underline the text in Col C for that row; background unchanged
   unless the xlsx skill says otherwise).
 - **Every header below the five section headers** — a build's section sub-header
-  (`Consolidated Revenue`, `Comparable Cohort Revenue`, `Notes`), a brand / banner /
+  (`Consolidated Revenue`, `Comparable Cohort Revenue`), a brand / banner /
   concept / segment / geography header, an ownership header, a block header — is
   **bold, underlined, size 12, title case**, one level shallower than the line
   items it frames (the block-header rule below). Nothing below the five section headers is size 16 or
   ALL CAPS, and no header is left un-underlined: the hierarchy inside a section is
-  carried by indent, not by size and not by withholding the underline. The
-  renderer's `subheader()` produces exactly this row. A header row has **no data
+  carried by indent, not by size and not by withholding the underline. In the
+  operating model a header row (a label and its indent, no cells, no tag) is
+  exactly this row. A header row has **no data
   region**: its period cells are empty, never dashes, and it carries no Col D tag. A
   dash marks a data row's empty period, never a header's; the renderer treats any
   row with no cells and no tag as a header and renders it so.

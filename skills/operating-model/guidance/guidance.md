@@ -100,7 +100,9 @@ that scope against the consolidated section's segment row.
   annual.
 - Guidance for a **segment or nameplate** is kept at that level; a build seeds the
   segment driver when it has one and never allocates a consolidated figure down. A
-  build without that driver leaves the item to the consolidated section's check block.
+  build without that driver leaves the item to the consolidated section's check block:
+  a revenue guide is never converted into a seed for a volume or price driver, so
+  the driver keeps its own seed and the check row shows the gap to guidance.
 
 ## The guidance table
 
@@ -126,7 +128,7 @@ set aside, not a workbook note.
 Each sub-skill receives the table with the inventory. At its driver-methodology step it
 checks, for each driver it lays, whether a row of the table names that driver at that
 scope for fiscal year `N+1`; if so the `N+1` cell is the midpoint, written with
-`drivers_fixed()` and hyperlinked to the citation, and the cell comment reads
+a `fixed` `projrule` whose `url` is the citation's SEC URL (`../render-tool.md`), and the cell comment reads
 `"Issuer guidance for FY<N+1>: <verbatim>. Midpoint of <low> to <high>. <basis>."`
 The Notes block carries one line naming every driver seeded from guidance, in the
 analyst's words: `"Guidance: <driver>, <driver> and <driver> for FY<N+1> follow the

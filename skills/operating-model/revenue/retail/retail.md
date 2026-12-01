@@ -5,7 +5,7 @@ description: >
   Invoked by the revenue router (`revenue/revenue.md`) once the company has been
   classified as a retail / consumer-merchandise business. This skill does NOT
   build the revenue model itself. It receives the resolved `company_id`, official
-  company name, workbook path, and the shared KPI inventory; FIRST, if the
+  company name, the build directory, and the shared KPI inventory; FIRST, if the
   inventory contains a total store / location count KPI, it invokes
   `locationBuild/locationBuild.md` to lay down the store unit roll-forward and
   records that the LOCATION GATE passed; THEN it evaluates which retail-revenue
@@ -16,7 +16,7 @@ description: >
   per-location build; requires the location gate to have passed), or `other/`
   (catch-all revenue CAGR). The chosen sub-skill performs the actual revenue
   deepKPI pulls and lays out line items beneath the `REVENUE` ALL-CAPS header,
-  formatting per ../../../_common/revelata-excel-styling-rules.md.
+  as rows for `render_model`.
 ---
 
 # revenue — retail (location build + build-type router)
@@ -42,15 +42,15 @@ deepKPI calls during routing. The location build is delegated to
 four revenue sub-builds.
 
 **Inputs expected from the parent router:** resolved `company_id`, official
-company name, the path to the scaffold workbook, and the **shared KPI
-inventory**.
+company name, the build directory (`model.json` and the stage outputs), and the
+**shared KPI inventory**.
 
 **Data source:** deepKPI only — see `../../../_common/data-source-rules.md`. On
 failure, follow `../../../_common/connection-failure.md`.
 
-**Formatting:** the downstream sub-builds follow
-`../../../_common/revelata-excel-styling-rules.md` and build with the **xlsx**
-skill.
+**Rows and rendering:** the downstream sub-builds compose their rows for `render_model`
+(`../../render-tool.md`), and the server styles the sheet per
+`../../../_common/revelata-excel-styling-rules.md`.
 
 ## Step 1 — Location build (conditional) — and the LOCATION GATE
 
@@ -89,7 +89,7 @@ memory or from the company's reputation.
 
 - **If at least one total store / location count KPI is present in the inventory →**
   the **location gate PASSES**. Invoke **`locationBuild/locationBuild.md`**,
-  passing it the resolved `company_id`, official company name, workbook path, and
+  passing it the resolved `company_id`, official company name, the build directory, and
   the shared KPI inventory. The location build will lay down the per-banner store
   unit roll-forward (Stores, Openings, Closures) beneath the `REVENUE` ALL-CAPS
   header. When it returns, **continue** to Step 2.
@@ -455,7 +455,7 @@ square footage, or at the very least its store count.
 **Hard prerequisite — the Step 1 location gate must have PASSED.** The gate and
 this build ask the same question, so the answers must agree by construction:
 
-- **Location gate FAILED → build C is unavailable. Full stop.** If the company has
+- **Location gate FAILED → build C is unavailable. Period.** If the company has
   no store-count KPI, the location build was skipped, there is no fleet in the
   workbook to divide revenue across, and this build cannot be attempted. Do not
   try to substitute square footage, a segment count, or any other proxy for the
@@ -510,7 +510,7 @@ Route to **`other/other.md`**.
 ## Step 3 — Route to the sub-build
 
 Hand the build to exactly one sub-skill, passing it **all of the inputs this
-router received** — resolved `company_id`, official company name, workbook path
+router received** — resolved `company_id`, official company name, the build directory
 (with the store roll-forward already laid down if Step 1 ran), and the shared KPI
 inventory — plus a note of **which KPIs satisfied the criteria** for the chosen
 build type, the **location gate outcome**, the **location build's §6 hand-back
@@ -558,8 +558,8 @@ off, so the routing decision is auditable.
 
 The chosen sub-build is responsible for its own deepKPI pulls (using
 `search_kpis` against the shared inventory for the specific series it needs),
-period columns, formulas, provenance hyperlinks, and styling for the revenue
-section. This router does **not** write to the workbook itself; once it has
+period columns, formulas, provenance hyperlinks, rows, notes and comments for the
+revenue section. This router does **not** lay rows itself; once it has
 invoked the location build (if applicable) and routed, the revenue sub-build
 takes over the rest of the REVENUE section.
 
@@ -581,8 +581,9 @@ routing belongs to this router. On receiving that outcome:
    "Revenue: modeled on units and price because the filing discloses no
    comparable-store cohort."
 2. **Drop every row the aborted build laid.** Under the compose-then-render
-   mechanic (`../../SKILL.md`, "Build mechanics") omit that build's section module
-   from the parts and re-render; the location build's rows are untouched.
+   mechanic (`../../SKILL.md`, "Build mechanics") delete that build's stage output
+   and, where a stage output remains, render again; the location build's rows are
+   untouched.
 3. **Re-evaluate Step 2 with the aborted build excluded**, applying the same
    criteria in the same order, and hand off per Step 4. The hand-back is what
    excludes the build, not a new criterion: the router tests only what the
@@ -625,7 +626,7 @@ method.
 ## Notes
 
 - Do **not** re-run `list_kpis` — use the shared KPI inventory passed down the
-  chain. This router writes nothing to the workbook; it only reads the inventory
+  chain. This router lays no rows; it only reads the inventory
   to decide whether to invoke the location build and which revenue sub-build to
   hand off to. Its **only** permitted deepKPI calls are the narrow confirmation
   `search_kpis` lookups in Step 2.0 — never a pull to populate a cell.
@@ -652,7 +653,7 @@ method.
   location-based model. Such a company routes to B if it has product unit
   economics, otherwise to D.
 - This router never builds anything itself. If you find yourself pulling series
-  with `search_kpis`, writing to the workbook, or reasoning about column layout,
+  with `search_kpis`, laying rows, or reasoning about column layout,
   you have left the router's job — stop and hand off.
 - Adding a new retail revenue build type later is a matter of creating a new
   sibling folder under `retail/` and adding one routing branch in Steps 2–3, plus

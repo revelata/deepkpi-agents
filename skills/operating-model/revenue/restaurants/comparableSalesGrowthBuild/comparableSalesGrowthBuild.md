@@ -10,7 +10,7 @@ description: >
   prior-year restaurant base plus explicit new-restaurant, annualization and closure contributions,
   instead of a single blended revenue-per-restaurant YoY %. The unit roll-forward
   is laid down by `locationBuild/locationBuild.md` before this build runs. Receives
-  the resolved `company_id`, official company name, workbook path, and the shared
+  the resolved `company_id`, official company name, the build directory, and the shared
   KPI inventory; builds beneath the `REVENUE` ALL-CAPS header. Sections: §1
   comparable-sales decomposition, §2 revenue from restaurants (comparable + new-restaurant + annualization +
   closure identity), §3 franchise revenue, §4 other + total revenue, §5 multi-brand
@@ -39,8 +39,8 @@ them, **Net Franchise Transfers** and **Other** rows of the company-operated rol
 already in the location build — it does not rebuild the unit roll-forward.
 
 **Inputs expected from the router:** resolved `company_id`, official company
-name, the path to the scaffold workbook (with the unit roll-forward already laid
-down), the **shared KPI inventory** from the orchestrator, and the router's note
+name, the build directory (`model.json` and the stage outputs, with the unit
+roll-forward already laid down), the **shared KPI inventory** from the orchestrator, and the router's note
 that **revenue, total location count, and at least one comp-sales signal**
 (single comp % or its decomposition) satisfied the comparable-sales-growth
 criteria.
@@ -48,18 +48,16 @@ criteria.
 **Data source:** deepKPI only — see `../../../../_common/data-source-rules.md`. On
 failure, follow `../../../../_common/connection-failure.md`.
 
-**Formatting:** follow `../../../../_common/revelata-excel-styling-rules.md` and
+**Rows and rendering:** this build composes rows for `render_model`
+(`../../../render-tool.md`), and the server styles the sheet per
+`../../../../_common/revelata-excel-styling-rules.md`. Units and tags follow
 `../../../../_common/revelata-excel-units-and-scale.md` (see "Number format and units"
-in the conventions below) and build with the **xlsx** skill. All conventions there apply
-here — one row per distinct series, deepKPI-sourced values as pale-green hyperlinked
-input cells, and **every** total / derived cell as a live `=` formula (never a hardcoded
-number) — **except** for the **time scope**, which this build overrides per the "Time
-scope" section below.
+in the conventions below). The rows follow these rules: one row per distinct series,
+deepKPI-sourced values as pale-green hyperlinked input cells, and **every** total /
+derived cell as a live `=` formula (never a hardcoded number). The **time scope** is set
+in the "Time scope" section below.
 
-## Time scope (overrides the common styling rules)
-
-This rule **overrides** the corresponding convention in
-`../../../../_common/revelata-excel-styling-rules.md` for this build:
+## Time scope
 
 - **Time scope — historical window = last 4 fiscal years.** Limit the historical
   columns to the **four most recent fiscal years** for which deepKPI has data
@@ -154,14 +152,13 @@ top-level assembly as the revenue-per-restaurant build:
   - **Totals carry the SUM-BAR.** `Revenue from Restaurants` (the sum of the three
     bridge rows in projection, the reported anchor in history), `Revenue from
     Restaurants — Total`, `Revenue from Other Product Lines — Total` and `Total Revenue`
-    are bold with a single thin top border across the data columns only, per
-    `../../../../_common/revelata-excel-styling-rules.md`.
+    each carry it and are bold.
 - **Reading the layout blocks (§1.2, §2.1, §5.3).** Each row's annotation has two
   columns, left to right: the **Col D units tag in parentheses** — `(USD in <scale>)`
   means the contract's Rule 2 sets the money scale; every other tag is written as it
   goes in the cell — and the note in **square brackets**: `[deepKPI INPUT …]` for a
   pulled value, `[FORMULA …]` for a computed row, `driver` for a projection assumption,
-  plus styling (`SUM-BAR`) and whether the row holds values in historical or projection
+  plus any row-kind marker (`SUM-BAR`) and whether the row holds values in historical or projection
   columns only. The `Consolidated Revenue` header line carries no tag.
 
 ---
@@ -352,7 +349,7 @@ versus build A's cohort machinery.
 - [ ] Projection identity foots every year: Comparable + New Restaurants + Annualization + Closure = Revenue
       from Restaurants.
 - [ ] Universe matches §1 comp series and location counts.
-- [ ] Zero formula errors after recalculation.
+- [ ] Zero formula errors: `render_model` returns empty `cell_errors`.
 
 ---
 
@@ -423,12 +420,12 @@ Sum non-restaurant product lines into **`Revenue from Other Product Lines — To
   <Brand B> — Revenue from Restaurants                (USD in <scale>)                          [§2]
   …
   <Retail / MSBC> — Revenue from Other Product Line   (USD in <scale>)                          [§5.2, when applicable]
-  Consolidated Revenue                                                                          [section sub-header: bold + underlined, size 12]
+  Consolidated Revenue                                                                          [section sub-header]
     Revenue from Restaurants — Total                  (USD in <scale>)                          [FORMULA = Σ restaurant product lines; bold, SUM-BAR]
     Revenue from Other Product Lines — Total          (USD in <scale>)                          [FORMULA = Σ non-restaurant lines; omit if none; bold, SUM-BAR]
     Revenue from Franchises                           (USD in <scale>)                          [§3]
     Other Revenue                                     (USD in <scale>)                          [§4 plug; projection = the ratio row beneath × the named components]
-      Other Revenue — % of Modeled Revenue            (% of modeled revenue)                    [§4 ratio driver, per the revenue-per-restaurant build §3]
+      Other Revenue — % of Modeled Revenue            (% of modeled revenue)                    [italic; §4 ratio driver, per the revenue-per-restaurant build §3]
     Total Revenue                                     (USD in <scale>)                          [deepKPI INPUT — reported foot in history; bold, SUM-BAR]
 ```
 
@@ -460,18 +457,18 @@ Illustrative acceptance check from a comp-build prototype (figures rounded):
 
 ## Projections (forecast years)
 
-After historical Sections 1 – 5 are laid down, recalculated, and footed (`Memo:
+After historical Sections 1 – 5 are laid down, rendered, and footed (`Memo:
 components − Total (must = 0)` = 0), extend into `N+1 … N+5` per the **Model
 timeline** in `../../../SKILL.md`.
 
-> This section is the **single source of truth** for projection styling and
+> This section is the **single source of truth** for projection driver cells and
 > seeding.
 
-### Driver styling
+### Driver cells
 
-- **Standard projection drivers** — red font + dashed border on all
-  four sides; no pale-green fill; no hyperlink. Applies even when the seeded value
-  is a live formula.
+- **Standard projection drivers** — `driver` cells: red, in a dashed box; no
+  pale-green fill; no hyperlink. A driver is a `driver` cell even when the seeded
+  value is a live formula.
 - **`N+1` recency seed (green actual).** When deepKPI has **quarterly** comp /
   price / traffic (or retail comp) for a fiscal quarter **more recent than annual
   `N`**, seed each corresponding **`N+1`** driver to that **latest reported
@@ -480,7 +477,7 @@ timeline** in `../../../SKILL.md`.
   **not** annualize (×4) unless the issuer's convention requires it. Document which
   quarter was used in a Col C comment.
 - When the modeler overwrites a green `N+1` recency cell, it becomes their
-  assumption — restyle to red + dashed if they replace the value with a forward
+  assumption — a red + dashed driver if they replace the value with a forward
   estimate not tied to a filing.
 - **`N+2 … N+5`:** revert to standard **red + dashed** drivers.
 
@@ -542,15 +539,15 @@ named components`.
 - [ ] `N+1` recency seed documented when used; quarterly rate not annualized.
 - [ ] `N+2` average excludes `N+1` quarterly seed.
 - [ ] `components − Total (must = 0)` = 0 every projection year.
-- [ ] Zero formula errors after `recalc.py`.
+- [ ] Zero formula errors: `render_model` returns empty `cell_errors`.
 
 ---
 
 ## Section 7 — Downstream handoff
 
-After the revenue build is laid down, recalculated, and footed:
+After the revenue build is laid down, rendered, and footed:
 
-- Confirm **zero formula errors**.
+- Confirm **zero formula errors** (`cell_errors` is empty).
 - Confirm historical foot: components sum to reported Total Revenue every period.
 - Confirm `SSS ≈ average check + guest traffic` reconciles to reported comp % in
   historical memo rows (when decomposition exists).
@@ -567,7 +564,7 @@ non-revenue sections are owned by their respective skills.*
 ## Dependencies — rows this build references but does not lay
 
 Per `../../../SKILL.md` Step 4.2: this build may report a row as missing upstream only if it is
-listed here, its condition evaluates true, and no row in the owner's module matches it.
+listed here, its condition evaluates true, and no row in the owner's stage output matches it.
 Condition false means the fallback, not a finding.
 
 | Row (as referenced here) | Owner | Exists when | Fallback when the condition is false |

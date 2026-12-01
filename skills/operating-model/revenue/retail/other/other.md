@@ -9,17 +9,16 @@ description: >
   three product-level unit-economics families needed for a units build
   (→ unitsBuild). This is the simplest revenue model: a revenue CAGR / growth
   build by reporting segment. Receives the resolved `company_id`, official company
-  name, workbook path, and the shared KPI inventory; builds the revenue model
+  name, the build directory, and the shared KPI inventory; builds the revenue model
   beneath the `REVENUE` ALL-CAPS header by laying down one Revenue-from-segment
   line (plus its YoY growth) for EACH reporting segment the company discloses,
   then a Total Revenue line equal to the sum of the segments. Historical segment
   revenue (in retail usually filed as NET SALES) comes from deepKPI inputs;
   projected periods grow each segment forward by its own growth driver (seeded by the default seed, guided else the latest change, then flat; a historical CAGR memo is
   informational). Pulls series via `search_kpis` from
-  the shared inventory and segment structure via `get_company_segments`; format per
-  ../../../../_common/revelata-excel-styling-rules.md (one row per series, derived
-  cells as live formulas) EXCEPT for time scope (last 4 fiscal years), which this
-  build overrides. Sections: §1 revenue by segment, §2 total revenue,
+  the shared inventory and segment structure via `get_company_segments`; composes
+  rows for `render_model` (one row per series, derived cells as live formulas); time
+  scope is the last 4 fiscal years. Sections: §1 revenue by segment, §2 total revenue,
   §3 single-/no-segment, reconciliation and retail wrinkles, §4 worked example,
   §5 downstream handoff.
 ---
@@ -61,25 +60,23 @@ year-over-year growth; **Total Revenue is simply the sum of the segments**.
 > mis-routed, say so and hand back — do not silently build a different model.
 
 **Inputs expected from the router:** resolved `company_id`, official company name,
-the path to the scaffold workbook, the **shared KPI inventory** from the
-orchestrator, and the router's note that the **location gate FAILED**, that the
+the build directory (`model.json` and the stage outputs), the **shared KPI inventory**
+from the orchestrator, and the router's note that the **location gate FAILED**, that the
 units criteria were not met, and any Step 2.1 retail wrinkles it flagged.
 
 **Data source:** deepKPI only — see `../../../../_common/data-source-rules.md`. On
 failure, follow `../../../../_common/connection-failure.md`.
 
-**Formatting:** follow `../../../../_common/revelata-excel-styling-rules.md` and
+**Rows and rendering:** this build composes rows for `render_model`
+(`../../../render-tool.md`), and the server styles the sheet per
+`../../../../_common/revelata-excel-styling-rules.md`. Units and tags follow
 `../../../../_common/revelata-excel-units-and-scale.md` (see "Number format and units"
-in the conventions below) and build with the **xlsx** skill. All conventions there apply
-here — one row per distinct series, deepKPI-sourced values as pale-green hyperlinked
-input cells, and **every** total / derived cell as a live `=` formula (never a hardcoded
-number) — **except** for the **time scope**, which this build overrides per the "Time
-scope" section below.
+in the conventions below). The rows follow these rules: one row per distinct series,
+deepKPI-sourced values as pale-green hyperlinked input cells, and **every** total /
+derived cell as a live `=` formula (never a hardcoded number). The **time scope** is set
+in the "Time scope" section below.
 
-## Time scope (overrides the common styling rules)
-
-This rule **overrides** the corresponding convention in
-`../../../../_common/revelata-excel-styling-rules.md` for this build:
+## Time scope
 
 - **Time scope — historical window = last 4 fiscal years.** Limit the historical
   columns to the **four most recent fiscal years** for which deepKPI has data
@@ -154,17 +151,14 @@ difference as **its own segment block** (e.g. `Corporate / Other`,
 **Conventions that apply to all sections (read once):**
 
 - **Annual columns.** Segment revenue and total revenue are reported annually.
-  Use the **same four annual period columns** (Col E onward, oldest → newest). If
-  the issuer also reports revenue quarterly and the workbook carries a quarterly
-  block, the standard annual-then-quarterly column ordering from the styling rules
-  applies.
+  Use the **same four annual period columns** (Col E onward, oldest → newest).
 - **"Revenue" is usually filed as "Net sales" in retail.** The concept is what
   matters, not the label. Search both, plus `Total revenues`, `Net revenues`, and
   `Total net sales`, and keep the issuer's own wording in the row label (a
   retailer that says `Net sales` should read `Net sales from <Segment>`, not
   `Revenue from <Segment>`). Throughout this file, "revenue" means whichever of
   the two the issuer reports.
-- **Inputs vs. formulas (unchanged from the styling rules).** Only values taken
+- **Inputs vs. formulas.** Only values taken
   straight from deepKPI (reported segment revenue, reported total revenue) are
   **input cells** (pale-green fill,
   dark-blue hyperlinked
@@ -192,9 +186,8 @@ difference as **its own segment block** (e.g. `Corporate / Other`,
     CAGR memo is the same change annualized over the historical window, so both take
     `(%)`; the tag is the same whether the cell is a historical formula or a projection
     driver. Each stores the decimal fraction (`0.074`, not `7.4`).
-  - **`Total Revenue` carries the SUM-BAR.** It is the one total in this build: bold
-    with a single thin top border across the data columns only, per
-    `../../../../_common/revelata-excel-styling-rules.md`.
+  - **`Total Revenue` carries the SUM-BAR.** It is the one total in this build, and it
+    is bold.
   - **Retail wrinkles (§3.3) add rows, not families.** A membership / fee-income block
     is an ordinary money segment block. A constant-currency or FX-impact memo row
     beneath a segment is `(USD in <scale>)` when the issuer reports a dollar impact and
@@ -204,48 +197,31 @@ difference as **its own segment block** (e.g. `Corporate / Other`,
   left to right: the **Col D units tag in parentheses** — `(USD in <scale>)` means the
   contract's Rule 2 sets the money scale; every other tag is written as it goes in the
   cell — and the note in **square brackets**: `[deepKPI INPUT …]` for a pulled value,
-  `[FORMULA …]` for a computed row, plus styling (`bold`, `italic`, `SUM-BAR`) and
+  `[FORMULA …]` for a computed row, plus any row-kind marker (`bold`, `italic`, `SUM-BAR`) and
   whether the row is a projection driver. The `REVENUE` header, segment headers and
   the `<Segment 2> …` repeat marker carry no tag.
 - **Label / comment / spacing discipline (same as the sibling builds).** Col C labels
   are **plain descriptive text**; the operand recipe for each formula row goes in a
-  **cell comment on the Col C label cell** (author `Revenue Build`), not in the visible
-  label. Indentation, bold / border, and the one-blank-row-between-blocks rule follow
-  `../../../../_common/revelata-excel-styling-rules.md` exactly.
+  **cell comment on the Col C label cell**, not in the visible
+  label. One blank row separates one block from the next.
 
-- **Indentation — real cell indent, never leading spaces.** Every indent level in
-  this build — "base indent", "indent once", "indent twice" — is the cell's
-  **actual indent property**: openpyxl `Alignment(indent=n)` with `indent=0`, `1`,
-  `2`, the equivalent of Excel's **Home → Increase Indent** (`Alt, H, 6`).
-  **Never** pad the label string with leading spaces. Padding is prohibited
-  because:
+- **A label never begins with spaces.** **Never** pad the label string with leading
+  spaces. Padding is prohibited because:
 
-  - The segment-header underline (`Font(underline="single")`) draws under the
-    padding characters and produces a **ragged rule running left of the text**; a
-    real indent shifts the label without adding any underline-able characters.
   - A padded label breaks `MATCH` / `VLOOKUP` / `XLOOKUP` against it — which
     matters here, where the §2 total sums segment rows that repeat the same
     `Revenue from <Segment>` shape.
   - The spaces are **invisible in the Excel UI**, so a mis-padded row cannot be
-    spotted or corrected by the user, and Increase/Decrease Indent will not clear
-    it.
+    spotted or corrected by the user.
 
-  When setting a cell's `Alignment`, **keep the existing `horizontal` / `vertical`
-  settings and add `indent=n`** — do not replace the whole `Alignment` object:
-
-  ```python
-  # right
-  c = ws["C8"]; c.value = "Revenue from Wholesale"     # no padding in the string
-  a = c.alignment
-  c.alignment = Alignment(horizontal=a.horizontal, vertical=a.vertical, indent=1)
-
-  # wrong
-  c.value = "  Revenue from Wholesale"                 # leading spaces — prohibited
-  ```
+  The renderer applies the indent: a header row states its level in its `indent`
+  field, every other row's level follows from its kind, and a label that begins
+  with a space is reported as an `indent`
+  finding. Levels are counted from this build's outermost header, which is `indent` 1
+  in the document (`../../../render-tool.md`, "Row").
 
   The ASCII row maps in this file draw the hierarchy with whitespace **for
-  legibility only** — those spaces are diagram, not data. Read the stated indent
-  level for each row and apply it with `Alignment(indent=n)`.
+  legibility only** — those spaces are diagram, not data.
 
 The sub-sections below specify each component cell-by-cell. Build them in order;
 do not add revenue lines outside this framework.
@@ -324,8 +300,8 @@ For **each segment**, lay one block. All label text in Col C; period values Col 
 onward (annual):
 
 ```
-REVENUE                                                                      [ALL CAPS section header — bold, underlined, size 16]
-<Segment>                                                                    [segment header: bold + underlined, indent 0]
+REVENUE                                                                      [ALL CAPS section header, laid by the server]
+<Segment>                                                                    [segment header: indent 0]
     Revenue from <Segment>                                (USD in <scale>)   [deepKPI INPUT historicals; FORMULA in projections; bold]
       YoY %                                               (%)                [FORMULA = this col ÷ prior col − 1; italic; projection driver]
       Memo: CAGR (window)                                 (%)                [FORMULA, one cell; italic]
@@ -338,16 +314,15 @@ block there are **zero blank rows** from `Revenue from <Segment>` through its
 from the next. The `YoY %` and `Memo: CAGR (window)` rows sit **immediately**
 beneath the segment revenue row (no blank row above them).
 
-**Indentation / fonts / borders (per the styling rules):** the `REVENUE` section header
-gets the build-section treatment (bold, underlined, size 16); each segment header is
-bold + underlined at **base indent** (`indent=0`); the `Revenue from <Segment>` line is at
-**`indent=1`** and **bold**; the `YoY %` and CAGR memo rows are at **`indent=2`** and
+**Header levels and row kinds:** the `REVENUE` section header
+is laid by the server; each segment header sits
+at **base indent** (indent level 0); the `Revenue from <Segment>` line is
+**bold**; the `YoY %` and CAGR memo rows are
 italic. Number formats follow each row's Col D tag (see "Number format and units" in the
 conventions list above).
 
-Those levels are set with `Alignment(indent=n)` — the cell's real indent
-(`Alt, H, 6`) — **never** with leading spaces in the label. The whitespace in the
-block layout above is diagram only; every stored `cell.value` begins at its first
+The whitespace in the
+block layout above is diagram only; every stored label begins at its first
 non-space character.
 
 ### 1.4 — The formulas (cell-by-cell, per segment)
@@ -380,9 +355,10 @@ immediately to the left.
 
 ### 1.5 — Pre-delivery checklist (Revenue by Segment)
 
-- [ ] The italic note beneath the `REVENUE` header states the **segmentation
+- [ ] `BUILD_LOG.md` states the **segmentation
       used** (reportable segments / banner / channel / geography / single segment)
-      and the **segment count**, citing `get_company_segments`.
+      and the **segment count**, citing `get_company_segments`. No note row sits
+      beneath the `REVENUE` header.
 - [ ] Only **one** segmentation cut is built — no revenue is double-counted across
       a segment cut and a channel or geography cut (§1.2 step 3).
 - [ ] **One two-row block per reporting segment** (revenue + `YoY %`), in a
@@ -404,8 +380,7 @@ immediately to the left.
       this build is revenue-only (see the router-scope note at the top).
 - [ ] Row-spacing, plain Col C labels, and formula-in-comment rules match the sibling
       builds; each row's number format follows its Col D tag.
-- [ ] After recalculation (LibreOffice / `recalc.py`), there are **zero formula
-      errors**.
+- [ ] `render_model` returns empty `cell_errors` (**zero formula errors**).
 
 ---
 
@@ -458,7 +433,7 @@ Total Revenue                                             (USD in <scale>)   [FO
 - [ ] If a reported consolidated total exists, the `sum vs. reported total` memo
       evaluates to **0** every period; any gap has been resolved by adding a
       `Corporate / Other` or `Intersegment eliminations` segment (§3.2).
-- [ ] After recalculation, **zero formula errors**.
+- [ ] `render_model` returns empty `cell_errors` (**zero formula errors**).
 
 ---
 
@@ -531,13 +506,8 @@ In every case: add the Notes line, the memo row or the extra block, keep the ide
 - [ ] Any 53rd-week flag from the router is captured as a Notes line (§1.4) and any
       FX flag as a memo row — not as a new engine — and the `YoY %` formulas are
       unchanged.
-- [ ] **Indentation across the whole build is real cell indent**, not padding:
-      every Col C label satisfies `value == value.lstrip()`, and each row's level
-      is carried by `Alignment(indent=n)` (`Alt, H, 6`) — segment header
-      `indent=0`, `Revenue from <Segment>` `indent=1`, `YoY %` and CAGR memo
-      `indent=2`. Sweep the sheet programmatically before delivering.
-- [ ] Applying the indent **preserved** each cell's existing `horizontal` /
-      `vertical` alignment (no bare `Alignment(indent=n)` that wipes the rest).
+- [ ] **No Col C label begins with a space**, and each segment header states
+      indent level 0. The render reports a padded label as an `indent` finding.
 
 ---
 
@@ -578,7 +548,7 @@ blended company-wide rate would erase.
 
 ## Projections (forecast years)
 
-After the **historical** build above (Sections 1 – 4) is laid down, recalculated,
+After the **historical** build above (Sections 1 – 4) is laid down, rendered,
 and footed (the §2 `sum vs. reported total (must = 0)` check passes), **extend every
 segment into the projection window** before the downstream handoff (§5). The
 projection window is the **five fiscal years after the last historical year**
@@ -588,24 +558,23 @@ block, continuing the same left → right, oldest → newest order; the build st
 **annual**. The whole build simply **drags across as formulas**; the only forward
 assumptions are **one driver per segment**.
 
-> This section is the **single source of truth** for projection styling and seeding:
+> This section is the **single source of truth** for projection driver cells and seeding:
 > projection **drivers** use the **red font + dashed-border** convention and the
 > **default seed** (guided, else the latest year, then flat) methodology defined here.
 
-### Driver styling (applies to every projection driver below)
+### Driver cells (applies to every projection driver below)
 
-- **Font color red** — the "estimated / external values"
-  convention in `../../../../_common/revelata-excel-styling-rules.md`.
-- **Dashed box border on all four sides** of the cell (e.g. openpyxl
-  `Side(border_style="dashed")` on `left`, `right`, `top`, `bottom`).
+Every projection driver is laid as a `driver` cell (`../../../render-tool.md`), which the
+renderer shows as a forward assumption:
+
+- **Red, in a dashed box** — the convention for estimated / external values.
 - **No pale-green fill and no hyperlink** — projection drivers are assumptions, not
   deepKPI-sourced actuals.
-- **Exception to the "formulas are black" rule.** A projection driver keeps the red
-  font + dashed border **even though its default value is a live formula** (the
-  seeding formula below). The red/dashed treatment marks it as the intended override
-  point; every **non-driver** projection cell keeps standard formula styling (black
-  font, no fill, no dashed border) — identical to its historical styling, just
-  dragged one column right.
+- **Exception to the "formulas are black" rule.** A projection driver is a `driver`
+  cell **even though its default value is a live formula** (the seeding formula
+  below). The red/dashed look marks it as the intended override point; every
+  **non-driver** projection cell is an ordinary black formula cell, the same kind as
+  its historical cell, dragged one column right.
 
 ### Driver value methodology (the default seed for every driver)
 
@@ -620,7 +589,7 @@ Unless a driver is called out as an exception below, seed each driver cell as:
 - **Each later projection year (`N+2 … N+5`)** — **equal to the `N+1` cell** (flat):
   `= <driver N+1 cell>`. This holds forward across all remaining projection years.
 - The modeler may type a specific assumption over any driver cell; the red/dashed
-  styling flags exactly which cells are meant to be overwritten. The
+  look flags exactly which cells are meant to be overwritten. The
   `Memo: CAGR (window)` row is an informational reference the modeler may also
   consider, never the seed (leave its projection cells blank — it is a single
   historical memo).
@@ -637,7 +606,7 @@ segment identically**:
   (`= this col ÷ prior col − 1`); in projection it **inverts** to the forward
   assumption (red/dashed; `N+1` = the default seed: the guided value, else the latest historical `YoY %` value; `N+2 … N+5` = `N+1`).
 - **Repeat for every segment.** Each segment carries its **own independent** `YoY %`
-  driver, seeded and styled the same way — never apply one company-wide rate to all
+  driver, seeded the same way — never apply one company-wide rate to all
   segments (segments can grow at very different rates; this preserves the mix shift).
 - **A declining segment stays declining.** Retail routinely has a shrinking channel
   or banner alongside a growing one. If the latest-year seed is **negative**, leave
@@ -664,7 +633,7 @@ If a `Corporate / Other` or `Intersegment eliminations` block was added to make 
 segments foot (§3.2), it is a **reconciling plug, not a disclosed segment**. Project
 it the way §3.2 already prescribes — **held flat** (carry the last historical value
 forward) or by an explicit modeler assumption — rather than mechanically seeding the default on a residual / often-negative line. If you express it via a `YoY %`
-driver, style that driver red/dashed and default it to **0 %** (flat). This is the
+driver, lay that driver as a red/dashed `driver` cell and default it to **0 %** (flat). This is the
 analog of the `Other`-Revenue placeholder in the sibling builds.
 
 ### Checks (projection)
@@ -675,8 +644,7 @@ analog of the `Other`-Revenue placeholder in the sibling builds.
 - **Driver seeding.** Each segment's `YoY %` `N+1` = the default seed (the guided
   figure, else its latest historical `YoY %`) and `N+2 … N+5` = `N+1` — except a
   reconciling-block driver, which defaults to flat (`0 %`).
-- **Recalculate** (LibreOffice / the xlsx skill's `recalc.py`) → **zero formula
-  errors**.
+- **Render** (`render_model`) → `cell_errors` empty, **zero formula errors**.
 - **Foot.** `Total Revenue` = `Σ` segments in every projection year (by
   construction).
 - **Continuity at the boundary.** `N+1` `Revenue from <Segment>` compounds off `N`'s

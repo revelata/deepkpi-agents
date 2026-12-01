@@ -8,7 +8,7 @@ description: >
   a total customer count, and a subscription / recurring revenue line. By the time
   this build runs, the shared KPI inventory is known and the customer roll-forward
   has already been laid down by `customerRollForward/customerRollForward.md`.
-  Receives the resolved `company_id`, official company name, workbook path, the
+  Receives the resolved `company_id`, official company name, the build directory, the
   shared KPI inventory, the KPIs that satisfied the ARR criteria, and the row
   addresses of the customer roll-forward's `EOP` / `Net New Additions`. First
   isolates which revenue stream is truly recurring (subscription) and separates it
@@ -19,9 +19,8 @@ description: >
   and an ACV-driven New-Customer-revenue build (both linking to the customer roll
   forward), plus the non-recurring streams, all collected into a consolidated
   revenue table that foots to reported total revenue. Pulls series via `search_kpis`
-  from the shared inventory; format per ../../../../_common/revelata-excel-styling-rules.md
-  (one row per series, derived cells as live formulas) EXCEPT for time scope (last
-  4 fiscal years), which this build overrides. Sections: §1 isolate recurring
+  from the shared inventory; composes rows for `render_model` (one row per series,
+  derived cells as live formulas); time scope is the last 4 fiscal years. Sections: §1 isolate recurring
   revenue, §2 ARR roll forward, §3 Additional Spend from Existing Customers, §4
   Revenue from New Customers, §5 non-recurring revenue streams, §6 consolidated
   revenue + foot, §7 worked example, Projections, §8 downstream handoff.
@@ -49,8 +48,8 @@ must **not** be re-litigated:
    counts already present** — it does not re-derive them.
 
 **Inputs expected from the router:** resolved `company_id`, official company name,
-the path to the scaffold workbook (with the customer roll-forward already laid
-down), the **shared KPI inventory** from the orchestrator, the router's note of
+the build directory (`model.json` and the stage outputs, with the customer
+roll-forward already laid down), the **shared KPI inventory** from the orchestrator, the router's note of
 which KPIs satisfied the ARR criteria (the NRR series, the customer-count series,
 and the recurring-revenue series), and the **row addresses** of the customer
 roll-forward's consolidated `EOP` and `Net New Additions` rows so this build can
@@ -59,18 +58,16 @@ reference them without re-deriving anything.
 **Data source:** deepKPI only — see `../../../../_common/data-source-rules.md`. On
 failure, follow `../../../../_common/connection-failure.md`.
 
-**Formatting:** follow `../../../../_common/revelata-excel-styling-rules.md` and build
-with the **xlsx** skill. All conventions there apply here — the four-column label
-system (Col A hidden deepKPI string, Col B hidden index, Col C display label, Col D
-units tag, Col E onward data), one row per distinct series, deepKPI-sourced values
-as pale-green hyperlinked input cells, and **every** total / derived cell as a live
-`=` formula (never a hardcoded number) — **except** for the **time scope**, which
-this build overrides per the "Time scope" section below.
+**Rows and rendering:** this build composes rows for `render_model`
+(`../../../render-tool.md`), and the server styles the sheet per
+`../../../../_common/revelata-excel-styling-rules.md`. The rows follow these rules: the
+four-column label system (Col A hidden deepKPI string, Col B hidden index, Col C display
+label, Col D units tag, Col E onward data), one row per distinct series, deepKPI-sourced
+values as pale-green hyperlinked input cells, and **every** total / derived cell as a
+live `=` formula (never a hardcoded number). The **time scope** is set in the
+"Time scope" section below.
 
-## Time scope (overrides the common styling rules)
-
-This rule **overrides** the corresponding convention in
-`../../../../_common/revelata-excel-styling-rules.md` for this build:
+## Time scope
 
 - **Time scope — historical window = last 4 fiscal years.** Limit the historical
   columns to the **four most recent fiscal years** for which deepKPI has data
@@ -262,7 +259,7 @@ that the router laid down:
   the consolidated `EOP` and, crucially, the consolidated `Net New Additions` (the
   count of net new customers per year). Reference those cells with live `=`
   formulas; never hardcode a count.
-- **Inputs vs. formulas (unchanged from the styling rules).** Only values taken
+- **Inputs vs. formulas.** Only values taken
   straight from deepKPI (reported recurring revenue, reported NRR, the reported
   non-recurring streams, reported total revenue, and the base-year BOP seed) are
   **input cells** (pale-green fill,
@@ -273,22 +270,14 @@ that the router laid down:
   the foot check. Never hardcode a computed number.
 - **Label / comment / spacing discipline.** Col C labels are **plain descriptive
   text**; the operand recipe for each formula row goes in a **cell comment on the
-  Col C label cell** (author `ARR Build`), not in the visible label. **Block headers
-  are bold + underlined and indented once** (`Alignment(indent=1)` — the cell's real
-  indent, never leading spaces); **main line items sit one level deeper** (`indent=2`), and a
-  block's total (`EOP ARR`, `Total Revenue`) returns to `indent=1`, bold; **the rows
-  under `Change from:` sit one level deeper than that label, memos at the items' level,
-  a trend row one level deeper than the line it belongs to** — the renderer sets every
-  data row's indent from its kind (styling rules). Blocks are separated by **one blank
+  Col C label cell**, not in the visible label. **Block headers
+  are indented once** (indent level 1; a label never begins with spaces); a
+  block's total (`EOP ARR`, `Total Revenue`) is bold; the renderer sets every
+  data row's indent from its kind. Blocks are separated by **one blank
   spacer row**.
-- **Border discipline (whole sheet).** **Never use a double-lined border anywhere.**
-  Every subtotal / total row (e.g. `EOP ARR`, each block's result row, `Total
-  Revenue`) is marked with a **single-lined "sum bar"** — a thin top border applied
-  **only across the data columns (Col E onward)**, never a double line and never a
-  bottom border on the row above. Total rules never run through the label columns
-  (Col A–D). Reserve the **font underline** (`Font(underline="single")`) for **block
-  / section headers**; total rows are **bold only** (no label underline) — their
-  total is conveyed by the single-lined sum bar across the data columns.
+- **Totals and the sum bar.** Every subtotal / total row (e.g. `EOP ARR`,
+  each block's result row, `Total Revenue`) is marked with a **sum bar**. Total rows
+  are **bold**; their total is conveyed by the sum bar.
 - **Number format and units.** Storage, the number-format strings, and the tag grammar
   come from `../../../../_common/revelata-excel-units-and-scale.md`, and every row's
   family follows from that file's Rule 4 — an input row's from its deepKPI `unit` field,
@@ -326,9 +315,9 @@ that the router laid down:
 - **Reading the layout blocks (§2.3, §3.2, §4.3, §5.2, §6.2).** Each row's annotation
   has two columns, left to right: the **Col D units tag in parentheses** — `(USD in
   <scale>)` means the contract's Rule 2 sets the money scale; every other tag is written
-  as it goes in the cell — and the note in **square brackets**: the row's real cell
-  indent, then `deepKPI INPUT …` for a pulled value, `FORMULA …` for a computed row, the
-  projection treatment, and styling (`bold`, `SUM-BAR`, `italic`). Block headers, stream
+  as it goes in the cell — and the note in **square brackets**: for a header its
+  level, otherwise `deepKPI INPUT …` for a pulled value, `FORMULA …` for a computed row, the
+  projection treatment, and any row-kind marker (`bold`, `SUM-BAR`, `italic`). Block headers, stream
   header rows and the `Change from:` label row carry no tag.
 
 The sub-sections below specify each component cell-by-cell. Build them in order; do
@@ -350,7 +339,7 @@ For each period N, the ARR roll forward is built from these rows:
 
 1. **BOP ARR** — the recurring revenue the **prior** period produced (see the
    base-year seed below).
-2. **Change from:** — a bold, underlined label-only row (no values in any period
+2. **Change from:** — a label-only row (no values in any period
    column), heading the two change lines:
    - **Additional Spend from Existing Customers** = this period's result from the
      Section 3 build (`= §3 Additional Spend row, this col`).
@@ -378,7 +367,7 @@ depend on it. Seed it as:
 - **BOP ARR (base column)** = the **prior fiscal year's reported recurring
   revenue** — the recurring stream's value for the fiscal year immediately **before**
   the build window (e.g. for a FY2022–FY2025 window, pull FY2021 recurring revenue).
-  Style it as a deepKPI **input** (green fill, dark-blue hyperlinked value linked to
+  Lay it as a deepKPI **input** (green fill, dark-blue hyperlinked value linked to
   that year's filing).
   > **FORBIDDEN:** seeding base-column `BOP ARR` with the prior year's **total /
   > blended** revenue when a distinct non-recurring stream exists. That mixes
@@ -392,25 +381,23 @@ For **every non-base column**, `BOP ARR` is a **live formula** = the prior colum
 ### 2.3 — Layout
 
 ```
-  ARR Roll Forward                                                                  [indent 1; bold + underlined block header]
-    BOP ARR                                             (USD in <scale>)              [indent 2; base col: deepKPI INPUT — prior-FY recurring revenue; else FORMULA = prior col EOP ARR]
-    Change from:                                                                      [indent 2; bold + underlined label-only row — no data]
-      Additional Spend from Existing Customers          (USD in <scale>)              [indent 3; FORMULA = §3 Additional Spend result, this col]
-      Revenue from New Customers                        (USD in <scale>)              [indent 3; historical: FORMULA plug = EOP ARR − BOP ARR − Additional Spend; projection: FORMULA = §4 result]
-  EOP ARR                                             (USD in <scale>)              [indent 1, bold; SUM-BAR; historical: deepKPI INPUT — reported recurring revenue; projection: FORMULA = BOP + Additional Spend + Rev from New]
-    Reported ARR (memo)                               (USD in <scale>)              [indent 2; deepKPI INPUT — optional; only if a point-in-time ARR metric is reported; italic memo]
+  ARR Roll Forward                                                                  [indent 1; block header]
+    BOP ARR                                             (USD in <scale>)              [base col: deepKPI INPUT — prior-FY recurring revenue; else FORMULA = prior col EOP ARR]
+    Change from:                                                                      [indent 2; label-only row — no data]
+      Additional Spend from Existing Customers          (USD in <scale>)              [FORMULA = §3 Additional Spend result, this col]
+      Revenue from New Customers                        (USD in <scale>)              [historical: FORMULA plug = EOP ARR − BOP ARR − Additional Spend; projection: FORMULA = §4 result]
+  EOP ARR                                             (USD in <scale>)              [bold; SUM-BAR; historical: deepKPI INPUT — reported recurring revenue; projection: FORMULA = BOP + Additional Spend + Rev from New]
+    Reported ARR (memo)                               (USD in <scale>)              [deepKPI INPUT — optional; only if a point-in-time ARR metric is reported; italic memo]
 ```
 
 **Row-spacing (strict):** zero blank rows from `BOP ARR` through `EOP ARR`. The
-`Change from:` label sits immediately below `BOP ARR`; the two change lines are
-indented twice beneath it; `EOP ARR` follows immediately. The optional
+`Change from:` label sits immediately below `BOP ARR`; the two change lines
+sit beneath it; `EOP ARR` follows immediately. The optional
 `Reported ARR (memo)` sits immediately below `EOP ARR`. One blank spacer row
 follows the block.
 
-**Borders:** `EOP ARR` carries a **single-lined sum bar** (thin top border) across
-the data columns (it is the total of the roll-forward) and is **bold**; there is
-**no bottom border on the row above** and **no double-lined border**. The `EOP ARR`
-label is bold only (underline is reserved for the block header).
+**Total:** `EOP ARR` carries a **sum bar** (it is the total of the roll-forward)
+and is **bold**.
 
 ### 2.4 — The formulas (cell-by-cell)
 
@@ -422,7 +409,7 @@ to the left; "§3 Additional Spend (col X)" = the Section 3 build's
 | Row (plain Col C label) | Lays when | Units (Col D) | Base (leftmost) column | Chained column (N > base) | Comment on Col C label cell |
 |---|---|---|---|---|---|
 | `BOP ARR` | | `(USD in <scale>)` | deepKPI **input** — prior-FY reported **recurring** revenue (NOT blended total) | `= <prior col 'EOP ARR'>` | `"Base yr: prior-FY reported recurring revenue (input). Else = prior col EOP ARR. Recurring only — never blended total."` |
-| `Change from:` | | — | dash (no value) | dash (no value) | `"Label row; heads the two ARR change lines. No values."` |
+| `Change from:` | | — | no cell (no value) | no cell (no value) | `"Label row; heads the two ARR change lines. No values."` |
 | `Additional Spend from Existing Customers` | | `(USD in <scale>)` | `= <§3 Additional Spend, this col>` | same | `"= BOP ARR × (NRR − 1), from the Additional Spend build below. Net expansion of the existing customer base."` |
 | `Revenue from New Customers` | | `(USD in <scale>)` | historical: `= <EOP ARR> − <BOP ARR> − <Additional Spend from Existing Customers>` (plug) | historical: same plug; **projection:** `= <§4 Revenue from New Customers, this col>` | `"Historical: plug = EOP ARR − BOP ARR − Additional Spend. Projection: = New-Customer revenue from the block below (Total New Customers × Avg ACV)."` |
 | `EOP ARR` | | `(USD in <scale>)` | deepKPI **input** — reported recurring revenue | historical: same input; **projection:** `= <BOP ARR> + <Additional Spend from Existing Customers> + <Revenue from New Customers>` | `"Historical: reported recurring revenue (input, the anchor). Projection: = BOP + Additional Spend + Rev from New."` |
@@ -443,8 +430,8 @@ sets their scale and tag.
       `Revenue from New Customers` is the **plug** (`EOP − BOP − Additional Spend`)
       in the historical columns.
 - [ ] `EOP ARR` is the **reported recurring revenue** deepKPI input in the
-      historical columns (bold, single-lined sum bar on the data columns).
-- [ ] After recalculation, **zero formula errors**, and the identity `EOP ARR =
+      historical columns (bold, sum bar).
+- [ ] `render_model` returns empty `cell_errors` (**zero formula errors**), and the identity `EOP ARR =
       BOP ARR + Additional Spend + Revenue from New Customers` holds **exactly** for
       every historical period.
 - [ ] `EOP ARR` ties to the filing's reported recurring revenue every historical
@@ -484,10 +471,10 @@ new-customer contribution.
 ### 3.2 — Layout
 
 ```
-  Existing Customers                                                                [indent 1; bold + underlined block header]
-    BOP ARR                                             (USD in <scale>)              [indent 2; FORMULA = §2 ARR Roll Forward BOP ARR, this col]
-    Net Revenue Retention (NRR)                         (% of BOP ARR)                [indent 2; deepKPI INPUT; projection: driver]
-  Additional Spend from Existing Customers            (USD in <scale>)              [indent 1, bold; SUM-BAR; FORMULA = BOP ARR × (NRR − 1)]
+  Existing Customers                                                                [indent 1; block header]
+    BOP ARR                                             (USD in <scale>)              [FORMULA = §2 ARR Roll Forward BOP ARR, this col]
+    Net Revenue Retention (NRR)                         (% of BOP ARR)                [deepKPI INPUT; projection: driver]
+  Additional Spend from Existing Customers            (USD in <scale>)              [bold; SUM-BAR; FORMULA = BOP ARR × (NRR − 1)]
 ```
 
 Zero blank rows within the block; one blank spacer row after it. Number formats follow
@@ -518,7 +505,7 @@ best matches the annual cohort and say which figure was used in that cell's comm
 - [ ] `Additional Spend from Existing Customers = BOP ARR × (NRR − 1)` is a **live
       formula**; negative values (NRR < 100%) are preserved, not floored.
 - [ ] The result row is the one §2's `Change from: Additional Spend` references.
-- [ ] After recalculation, **zero formula errors**.
+- [ ] `render_model` returns empty `cell_errors` (**zero formula errors**).
 
 ---
 
@@ -573,10 +560,10 @@ seeded from year `N`, which has a valid backsolved ACV.
 ### 4.3 — Layout
 
 ```
-  New Customers                                                                     [indent 1; bold + underlined block header]
-    Total New Customers                                 (customers)                   [indent 2; FORMULA = customer roll-forward 'Net New Additions', this col]
-    Average ACV                                         (USD thousands per customer)  [indent 2; historical: FORMULA = Revenue from New Customers ÷ Total New Customers [base col: dash]; projection: driver]
-  Revenue from New Customers                          (USD in <scale>)              [indent 1, bold; SUM-BAR; historical: FORMULA = §2 'Revenue from New Customers' plug; projection: FORMULA = Total New Customers × Average ACV]
+  New Customers                                                                     [indent 1; block header]
+    Total New Customers                                 (customers)                   [FORMULA = customer roll-forward 'Net New Additions', this col]
+    Average ACV                                         (USD thousands per customer)  [historical: FORMULA = Revenue from New Customers ÷ Total New Customers [base col: dash]; projection: driver]
+  Revenue from New Customers                          (USD in <scale>)              [bold; SUM-BAR; historical: FORMULA = §2 'Revenue from New Customers' plug; projection: FORMULA = Total New Customers × Average ACV]
 ```
 
 Zero blank rows within the block; one blank spacer row after it. `Total New
@@ -604,7 +591,7 @@ declared departure.
 - [ ] Historical `Revenue from New Customers` **references §2's plug**; the two are
       the same value (no double-build, no hardcode).
 - [ ] No circular reference (one side sources, the other references, in each half).
-- [ ] After recalculation, **zero formula errors**, and ACV values look economically
+- [ ] `render_model` returns empty `cell_errors` (**zero formula errors**), and ACV values look economically
       sane (positive, same order of magnitude across years — a wild ACV flags a
       new-customer-count or plug problem upstream).
 
@@ -640,31 +627,31 @@ roll-forward: after it, the partition is exhaustive **by construction**.
 
 ### 5.2 — Layout
 
-**There is NO oversized `Non-Recurring Revenue` section header.** Each non-recurring
-stream is its own small block, laid out exactly like the §3 / §4 blocks: a bold +
-underlined header row bearing the stream name (label only — no data), then the stream's value row, then its `YoY %` row. Blocks
+**There is NO `Non-Recurring Revenue` section header.** Each non-recurring
+stream is its own small block, laid out exactly like the §3 / §4 blocks: a
+header row bearing the stream name (label only — no data), then the stream's value row, then its `YoY %` row. Blocks
 are separated by **one blank spacer row**.
 
 ```
-  <Stream 1 name>                                                                   [indent 1; bold + underlined block header — label only — no data]
-    Revenue from <Stream 1 name>                        (USD in <scale>)              [indent 2; deepKPI INPUT historical; projection: = prior col × (1 + YoY %)]
-      YoY %                              (%)                           [indent 3; FORMULA historical = this col ÷ prior col − 1; driver in projection; italic]
+  <Stream 1 name>                                                                   [indent 1; block header — label only — no data]
+    Revenue from <Stream 1 name>                        (USD in <scale>)              [deepKPI INPUT historical; projection: = prior col × (1 + YoY %)]
+      YoY %                              (%)                           [FORMULA historical = this col ÷ prior col − 1; driver in projection; italic]
 
-  <Stream 2 name>                                                                   [indent 1; bold + underlined block header — label only]
-    Revenue from <Stream 2 name>                        (USD in <scale>)              [indent 2; deepKPI INPUT historical; projection: = prior col × (1 + YoY %)]
-      YoY %                              (%)                           [indent 3; FORMULA historical; driver in projection]
+  <Stream 2 name>                                                                   [indent 1; block header — label only]
+    Revenue from <Stream 2 name>                        (USD in <scale>)              [deepKPI INPUT historical; projection: = prior col × (1 + YoY %)]
+      YoY %                              (%)                           [FORMULA historical; driver in projection]
 
-  Other                                                                             [indent 1; bold + underlined block header — label only; only if streams don't exhaust]
-    Other Revenue                                       (USD in <scale>)              [indent 2; FORMULA residual historical = Total − EOP ARR − Σ streams; projection: = the driver row beneath × (EOP ARR + Σ named streams), this col]
-      Other Revenue — % of modeled revenue                (% of modeled revenue)        [indent 3; FORMULA historical = Other Revenue ÷ (EOP ARR + Σ named streams); DRIVER in projection (the default seed: guided, else the latest year, then flat); visible]
+  Other                                                                             [indent 1; block header — label only; only if streams don't exhaust]
+    Other Revenue                                       (USD in <scale>)              [FORMULA residual historical = Total − EOP ARR − Σ streams; projection: = the driver row beneath × (EOP ARR + Σ named streams), this col]
+      Other Revenue — % of modeled revenue                (% of modeled revenue)        [italic; FORMULA historical = Other Revenue ÷ (EOP ARR + Σ named streams); DRIVER in projection (the default seed: guided, else the latest year, then flat); visible]
 ```
 
-Each stream's header row is **bold + underlined, indent once** (no data values) and
+Each stream's header row is **indented once** (no data values) and
 carries the stream's name as the issuer captions it; the value row beneath it is a
-plain **indent-once** row labeled `Revenue from <Stream>` — the same label the §6
+plain row labeled `Revenue from <Stream>` — the same label the §6
 consolidated table uses when it restates the row — (no bold, no sum bar — a stream
 is a single reported figure, not a sum); the `YoY %` row is
-**indent twice**, italic, immediately beneath (no blank row above). The residual
+italic, immediately beneath (no blank row above). The residual
 block, when needed, is headed `Other` with the value row `Other Revenue`. One blank
 spacer row separates one stream's block from the next.
 
@@ -686,15 +673,15 @@ residual (§5.1) still makes the build foot.
 
 - [ ] Section is **present iff** the company is **mixed** (§1.2); omitted for
       pure-play, with the decision in `BUILD_LOG.md`.
-- [ ] Each stream is its own mini-block — a **bold + underlined header** row, a
+- [ ] Each stream is its own mini-block — a **header** row, a
       reported deepKPI **input** value row (historical), and a `YoY %`
-      row beneath it (dash in the base column) — with **no** oversized
+      row beneath it (dash in the base column) — with **no**
       `Non-Recurring Revenue` section header above them.
 - [ ] The streams (plus the `Other Revenue` residual, if added) form an **exhaustive
       partition** of `Total Revenue − EOP ARR` in every historical year (verified in
       §6's foot check).
 - [ ] No non-recurring dollars leaked into the ARR roll forward (§2 – §4).
-- [ ] After recalculation, **zero formula errors**.
+- [ ] `render_model` returns empty `cell_errors` (**zero formula errors**).
 
 ---
 
@@ -721,14 +708,14 @@ Projections). For a **pure-play** company the table has a single component
 ### 6.2 — Layout
 
 ```
-  Consolidated Revenue                                                              [indent 1; bold + underlined header — NOT all caps, NOT enlarged; it is still under REVENUE]
-    Revenue from <Stream>                               (USD in <scale>)              [indent 2; the recurring stream, <Stream> = its issuer caption; FORMULA = §2 ARR Roll Forward 'EOP ARR', this col]
-    Revenue from <Stream 1>                             (USD in <scale>)              [indent 2; non-recurring stream 1; FORMULA = §5 stream row, this col]
-    Revenue from <Stream 2>                             (USD in <scale>)              [indent 2; non-recurring stream 2; FORMULA = §5 stream row, this col]
-    Other Revenue                                       (USD in <scale>)              [indent 2; FORMULA = §5 'Other Revenue' residual, this col; only if §5 has it]
-  Total Revenue                                       (USD in <scale>)              [indent 1, bold; SUM-BAR; historical: deepKPI INPUT — reported total revenue; projection: FORMULA = sum of components]
-    Memo: components − Total (must = 0)               (USD in <scale>)              [indent 2; FORMULA check; 0 every period]
-    Memo: recurring mix                               (% of total revenue)          [indent 2; FORMULA, optional = Revenue from <Stream> (recurring) ÷ Total Revenue]
+  Consolidated Revenue                                                              [indent 1; header — NOT all caps; it is still under REVENUE]
+    Revenue from <Stream>                               (USD in <scale>)              [the recurring stream, <Stream> = its issuer caption; FORMULA = §2 ARR Roll Forward 'EOP ARR', this col]
+    Revenue from <Stream 1>                             (USD in <scale>)              [non-recurring stream 1; FORMULA = §5 stream row, this col]
+    Revenue from <Stream 2>                             (USD in <scale>)              [non-recurring stream 2; FORMULA = §5 stream row, this col]
+    Other Revenue                                       (USD in <scale>)              [FORMULA = §5 'Other Revenue' residual, this col; only if §5 has it]
+  Total Revenue                                       (USD in <scale>)              [bold; SUM-BAR; historical: deepKPI INPUT — reported total revenue; projection: FORMULA = sum of components]
+    Memo: components − Total (must = 0)               (USD in <scale>)              [FORMULA check; 0 every period]
+    Memo: recurring mix                               (% of total revenue)          [FORMULA, optional = Revenue from <Stream> (recurring) ÷ Total Revenue]
 ```
 
 **Row labels are `Revenue from <Stream>`** for every component — the contract-row
@@ -741,11 +728,10 @@ cost-of-revenue line to its stream by this label, and a reader of the workbook r
 the issuer's caption. The optional `Memo: recurring mix` row still identifies which
 stream is recurring.
 
-The `Consolidated Revenue` header is **bold + underlined, indent once**, and is
-**not** all caps or enlarged (it is a sub-section under the `REVENUE` header, not a
-top-level section header). `Total Revenue` is **bold** with a **single-lined sum bar**
-(thin top border) across the data columns — **no** double border and **no** label
-underline; the component rows read top-to-bottom into it; the foot-check memo sits
+The `Consolidated Revenue` header is **indented once**, and is
+**not** all caps (it is a sub-section under the `REVENUE` header, not a
+top-level section header). `Total Revenue` is **bold** with a **sum bar**;
+the component rows read top-to-bottom into it; the foot-check memo sits
 immediately beneath it.
 
 ### 6.3 — The formulas (cell-by-cell)
@@ -764,13 +750,13 @@ immediately beneath it.
 - [ ] The table sums `Revenue from <Stream>` + every non-recurring stream (+ `Other
       Revenue` residual if §5 has it).
 - [ ] `Total Revenue` is the **reported** deepKPI input in the historical columns
-      (bold, single-lined sum bar on the data columns; the `Consolidated Revenue`
-      header is bold + underlined but not all caps or enlarged).
+      (bold, sum bar; the `Consolidated Revenue`
+      header is not all caps).
 - [ ] The `components − Total (must = 0)` memo evaluates to **0** in every historical
-      period after recalculation.
+      period in the rendered `values`.
 - [ ] For a **pure-play** company, the table has one component and `Total Revenue =
       Revenue from <Stream>` (which equals EOP ARR).
-- [ ] After recalculation, **zero formula errors**, and the master identity `Total
+- [ ] `render_model` returns empty `cell_errors` (**zero formula errors**), and the master identity `Total
       Revenue = EOP ARR + Σ non-recurring streams` holds exactly every period.
 
 ---
@@ -831,7 +817,7 @@ The build foots exactly.
 
 ## Projections (forecast years)
 
-After the **historical** build above (Sections 1 – 7) is laid down, recalculated,
+After the **historical** build above (Sections 1 – 7) is laid down, rendered,
 and footed (the §6 `components − Total (must = 0)` check passes and each roll-forward
 identity holds), **extend the entire ARR build into the projection window** before
 the downstream handoff (§8). The projection window is the **five fiscal years after
@@ -841,22 +827,17 @@ immediately to the right of the historical block, continuing the same left → r
 oldest → newest order; the build stays **annual**. Most of the build **drags across
 as formulas**; only a small set of **drivers** are entered as forward assumptions.
 
-### Driver styling (applies to every projection driver below)
+### Driver cells (applies to every projection driver below)
 
-Mark **every** projection driver cell so it reads as a forward assumption — visually
-distinct from both the formula cells and the historical deepKPI input cells:
+Every projection driver cell is a `driver` cell (`../../../render-tool.md`), which the
+renderer shows as a forward assumption — visually distinct from both the
+formula cells and the historical deepKPI input cells:
 
-- **Font color red** — the "estimated / external values"
-  convention in `../../../../_common/revelata-excel-styling-rules.md`.
-- **A dashed box on all four sides of each individual driver cell** (openpyxl
-  `Side(border_style="dashed")` on `left`, `right`, `top`, `bottom` — one complete
-  box **per cell**, applied **after** any shared row-border pass so a later border
-  write cannot overwrite the box). Do **not** reduce it to a single bottom border.
+- **Red, in a dashed box** — the convention for estimated / external values.
 - **No pale-green fill and no hyperlink** — projection drivers are assumptions, not
   deepKPI-sourced actuals.
-- Every **non-driver** projection cell stays standard formula styling (black font, no
-  fill, no dashed box) — identical to its historical styling, dragged one column
-  right.
+- Every **non-driver** projection cell is an ordinary black formula cell, the same
+  kind as its historical cell, dragged one column right.
 
 ### Driver value methodology (the default seed for every driver)
 
@@ -871,7 +852,7 @@ Unless a driver is called out as an exception below, seed each driver cell as:
 - **Each later projection year (`N+2 … N+5`)** — **equal to the `N+1` cell** (flat):
   `= <driver N+1 cell>`.
 - The modeler may type a specific assumption over any driver cell; the red/dashed
-  styling flags exactly which cells are meant to be overwritten.
+  look flags exactly which cells are meant to be overwritten.
 
 The projection **drivers** in this build are exactly:
 
@@ -954,7 +935,7 @@ For each non-recurring stream:
   (no hardcoded numbers). The **only** seeded/typed cells are the drivers: NRR (§3),
   Average ACV (§4), and each non-recurring stream's `YoY %` (§5).
 - **Driver seeding.** Each driver's `N+1` = the default seed (the guided value where the guidance table names it, else the latest historical year) and `N+2 … N+5` = `N+1`.
-- **Recalculate** (LibreOffice / the xlsx skill's `recalc.py`) → **zero formula
+- **Render** (`render_model`) → `cell_errors` empty: **zero formula
   errors** and **no circular references** (confirm §2 `Revenue from New Customers` ↔
   §4 is a one-directional reference in each half, and the §5 residual is a share of modeled revenue
   rather than a subtraction in projection).
@@ -988,7 +969,7 @@ downstream sections can reference them without re-deriving anything.
 ## Dependencies — rows this build references but does not lay
 
 Per `../../../SKILL.md` Step 4.2: this build may report a row as missing upstream only if it is
-listed here, its condition evaluates true, and no row in the owner's module matches it.
+listed here, its condition evaluates true, and no row in the owner's stage output matches it.
 Condition false means the fallback, not a finding.
 
 | Row (as referenced here) | Owner | Exists when | Fallback when the condition is false |

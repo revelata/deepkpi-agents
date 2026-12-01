@@ -77,7 +77,7 @@ The memo the build lays in history, `Memo: Total Costs and Expenses − Σ segme
 consolidated lines are sums; under Case B because the residual is defined by it. A
 non-zero forward value is a build error, not a judgment.
 
-## The two styling exceptions
+## The two exceptions for the derived level
 
 Each cost build's projection section says that every forward `%` cell is a red driver
 and every forward dollar line is `% × base`. On a segment path the **derived level** is

@@ -9,7 +9,7 @@ description: >
   arrBuild), is not a booking-based business with total bookings + corresponding
   revenue (→ trBuild), and has no user count + revenue pair (→ arpuBuild). This is
   the simplest revenue model: a revenue CAGR / growth build by reported revenue
-  stream. Receives the resolved `company_id`, official company name, workbook path,
+  stream. Receives the resolved `company_id`, official company name, the build directory,
   the shared KPI inventory, and the router's note that the company fell through to
   the catch-all route (and whether a customer roll forward was laid down above).
   Builds the revenue model beneath the `REVENUE` ALL-CAPS header by laying down one
@@ -19,11 +19,10 @@ description: >
   projected periods grow each stream forward by its own YoY % driver
   (seeded by the default seed, then flat; the stream's historical CAGR is an informational memo).
   Pulls series via `search_kpis` from the shared inventory and revenue disaggregation
-  via the filing + `get_company_segments`; format per
-  ../../../../_common/revelata-excel-styling-rules.md and this file's own conventions
-  block (four-column label system, one row per series, single-lined sum bars,
-  derived cells as live formulas) EXCEPT for time scope (last 4 fiscal years), which
-  this build overrides. Sections: §1 identify revenue streams,
+  via the filing + `get_company_segments`; composes rows for `render_model` per this
+  file's own conventions block (four-column label system, one row per series, sum bars,
+  derived cells as live formulas); time scope is the last 4 fiscal years.
+  Sections: §1 identify revenue streams,
   §2 revenue by stream, §3 YoY %, §4 single-/no-stream handling +
   reconciliation, §5 worked example, Projections, §6 downstream handoff.
 ---
@@ -56,28 +55,25 @@ of build type), this build simply writes the revenue lines **beneath** it and
 references **nothing** from it.
 
 **Inputs expected from the router:** resolved `company_id`, official company name,
-the path to the scaffold workbook, the **shared KPI inventory** from the
-orchestrator, the router's note that the company fell through to the catch-all
+the build directory (`model.json` and the stage outputs), the **shared KPI inventory**
+from the orchestrator, the router's note that the company fell through to the catch-all
 route, and whether the customer roll forward ran (so this build knows what already
 sits above its rows and does not duplicate it).
 
 **Data source:** deepKPI only — see `../../../../_common/data-source-rules.md`. On
 failure, follow `../../../../_common/connection-failure.md`.
 
-**Formatting:** follow `../../../../_common/revelata-excel-styling-rules.md` and the
-**Conventions** block in this file's framework overview, and build with the **xlsx**
-skill. All conventions there apply here — the
-**four-column label system** (Col A hidden deepKPI string, Col B hidden index, Col
-C display label, Col D units tag, Col E onward data), **one row per distinct
-series**, deepKPI-sourced values as **pale-green hyperlinked input
-cells** (dark-blue value linked to the filing), and **every** total /
-derived cell as a live `=` formula (never a hardcoded number) — **except** for the
-**time scope**, which this build overrides per the "Time scope" section below.
+**Rows and rendering:** this build composes rows for `render_model`
+(`../../../render-tool.md`) per the **Conventions** block in this file's framework
+overview, and the server styles the sheet per
+`../../../../_common/revelata-excel-styling-rules.md`. The rows follow these rules: the
+**four-column label system** (Col A hidden deepKPI string, Col B hidden index, Col C
+display label, Col D units tag, Col E onward data), **one row per distinct series**,
+deepKPI-sourced values as **pale-green hyperlinked input cells**, and **every** total /
+derived cell as a live `=` formula (never a hardcoded number). The **time scope** is set
+in the "Time scope" section below.
 
-## Time scope (overrides the common styling rules)
-
-This rule **overrides** the corresponding convention in
-`../../../../_common/revelata-excel-styling-rules.md` for this build:
+## Time scope
 
 - **Time scope — historical window = last 4 fiscal years.** Limit the historical
   columns to the **four most recent fiscal years** for which deepKPI has data
@@ -159,7 +155,7 @@ company simply has one stream line that equals total revenue (§4.1).
 
 - **Annual columns.** Stream revenue and total revenue are reported annually. Use
   the **same four annual period columns** (Col E onward, oldest → newest).
-- **Inputs vs. formulas (unchanged from the styling rules).** Only values taken
+- **Inputs vs. formulas.** Only values taken
   straight from deepKPI (reported stream revenue, reported total revenue) are
   **input cells** (pale-green fill,
   dark-blue hyperlinked value
@@ -171,22 +167,15 @@ company simply has one stream line that equals total revenue (§4.1).
   deepKPI inputs). Never hardcode a computed number.
 - **Label / comment / spacing discipline.** Col C labels are **plain
   descriptive text**; the operand recipe for each formula row goes in a **cell
-  comment on the Col C label cell** (author `Revenue Build`), not in the visible
-  label. **Block headers are bold + underlined and indented once**
-  (`Alignment(indent=1)` — the cell's real indent, never leading spaces); **each
-  stream's value row sits one level deeper** (`indent=2`) and `Total Revenue` returns
-  to the header's level, bold; **memos sit at the items' level and a trend row one
-  level deeper than the line it belongs to** — the renderer sets every data row's
-  indent from its kind (styling rules).
+  comment on the Col C label cell**, not in the visible
+  label. **Block headers are indented once**
+  (indent level 1; a label never begins with spaces); `Total Revenue` is
+  bold; the renderer sets every data row's
+  indent from its kind.
   Blocks are separated by **one blank spacer row**.
-- **Border discipline (whole sheet).** **Never use a double-lined border anywhere.**
-  Every subtotal / total row (`Total Revenue`) is marked with a **single-lined "sum
-  bar"** — a thin top border applied **only across the data columns (Col E onward)**,
-  never a double line and never a bottom border on the row above. Total rules never
-  run through the label columns (Col A–D). Reserve the **font underline**
-  (`Font(underline="single")`) for **block headers**; total rows are **bold only**
-  (no label underline) — their total is conveyed by the single-lined sum bar across
-  the data columns.
+- **Totals and the sum bar.** Every subtotal / total row (`Total Revenue`) is
+  marked with a **sum bar**. Total rows are **bold**; their total is conveyed by the
+  sum bar.
 - **Number format and units.** Storage, the number-format strings, and the tag grammar
   come from `../../../../_common/revelata-excel-units-and-scale.md`, and every row's
   family follows from that file's Rule 4 — an input row's from its deepKPI `unit` field,
@@ -206,13 +195,13 @@ company simply has one stream line that equals total revenue (§4.1).
     period change the contract's Rule 5 reserves the bare tag for, whether the cell is a
     historical formula or a projection driver, and the `Memo: CAGR (window)` rows are
     the same change annualized over the historical window. Each stores the decimal
-    fraction (`0.074`, not `7.4`). The block's `Total Revenue` change row keeps the
-    SUM-BAR as the block's total line.
+    fraction (`0.074`, not `7.4`). The block's `Total Revenue` change row carries
+    no SUM-BAR: a growth rate is not a sum.
 - **Reading the layout blocks (§2.2, §3.2).** Each row's annotation has two columns,
   left to right: the **Col D units tag in parentheses** — `(USD in <scale>)` means the
-  contract's Rule 2 sets the money scale — and the note in **square brackets**: the
-  row's real cell indent, then `deepKPI INPUT …` for a pulled value, `FORMULA …` for a
-  computed row, the projection treatment, and styling (`bold`, `SUM-BAR`, `italic`). A
+  contract's Rule 2 sets the money scale — and the note in **square brackets**: for a
+  header its level, otherwise `deepKPI INPUT …` for a pulled value, `FORMULA …` for a
+  computed row, the projection treatment, and any row-kind marker (`bold`, `SUM-BAR`, `italic`). A
   row with a tag and no bracketed note repeats the row above it for the next stream. The
   `REVENUE` header and the block headers carry no tag.
 
@@ -333,15 +322,15 @@ summing is always valid.
 All label text in Col C; period values Col E onward (annual):
 
 ```
-REVENUE                                                                         [ALL CAPS section header — bold, underlined, size 16]
+REVENUE                                                                         [ALL CAPS section header, laid by the server]
 
-  Revenue                                                                       [indent once; bold + underlined block header — label only — no data]
-    Revenue from <Stream 1>                                   (USD in <scale>)  [indent once; deepKPI INPUT historicals; projection: = prior col × (1 + YoY %)]
-    Revenue from <Stream 2>                                   (USD in <scale>)  [indent once; …repeat per stream…]
+  Revenue                                                                       [indent once; block header — label only — no data]
+    Revenue from <Stream 1>                                   (USD in <scale>)  [deepKPI INPUT historicals; projection: = prior col × (1 + YoY %)]
+    Revenue from <Stream 2>                                   (USD in <scale>)  […repeat per stream…]
     Revenue from <Stream 3>                                   (USD in <scale>)
-    Other Revenue                                             (USD in <scale>)  [indent once; residual — only if streams don't exhaust; FORMULA historical = Total − Σ streams; projection: = its §3 ratio driver × Σ streams]
-  Total Revenue                                               (USD in <scale>)  [indent once, bold; SUM-BAR; historical: deepKPI INPUT — reported total; projection: FORMULA = Σ streams]
-    Memo: components − Total (must = 0)                       (USD in <scale>)  [indent twice; FORMULA check; 0 every period; italic]
+    Other Revenue                                             (USD in <scale>)  [residual — only if streams don't exhaust; FORMULA historical = Total − Σ streams; projection: = its §3 ratio driver × Σ streams]
+  Total Revenue                                               (USD in <scale>)  [bold; SUM-BAR; historical: deepKPI INPUT — reported total; projection: FORMULA = Σ streams]
+    Memo: components − Total (must = 0)                       (USD in <scale>)  [FORMULA check; 0 every period; italic]
 ```
 
 **Row-spacing (strict):** zero blank rows from the `Revenue` block header through the
@@ -350,12 +339,12 @@ header; `Total Revenue` follows immediately after the last stream (or `Other
 Revenue`) row; the foot-check memo sits immediately beneath `Total Revenue`. One
 blank spacer row follows the block.
 
-**Borders / fonts:** the `REVENUE` section header gets the build-section treatment
-(bold, underlined, size 16); the `Revenue` block header is bold + underlined at indent
-once; each `Revenue from <Stream>` line is a plain indent-once row (no bold, no sum bar
+**Header level and row kinds:** the `REVENUE` section header is laid by the server; the `Revenue`
+block header sits at indent
+once; each `Revenue from <Stream>` line is a plain row (no bold, no sum bar
 — a stream is a single reported figure, not a sum); `Total Revenue` is **bold** with a
-**single-lined sum bar** (thin top border across the data columns, no double line, no
-label underline). Every row carries its Col D units tag (see "Number format and units"
+**sum bar**.
+Every row carries its Col D units tag (see "Number format and units"
 in the conventions above); the foot-check memo is italic.
 
 ### 2.3 — The formulas (cell-by-cell)
@@ -387,15 +376,14 @@ to the left.
 - [ ] Historical `Revenue from <Stream>` cells are deepKPI **inputs** (pale-green,
       hyperlinked); no hardcoded historical numbers.
 - [ ] `Total Revenue` is the **reported** deepKPI input in the historical columns
-      (bold, single-lined sum bar on the data columns); in projection it is the
+      (bold, sum bar); in projection it is the
       **sum** of the grown streams (a formula), **not** grown by a separate top-level
       rate.
 - [ ] If the disclosed streams don't exhaust reported total, an `Other Revenue`
       residual block is added as a **plug** so the sum foots (§4.2).
 - [ ] The `components − Total (must = 0)` memo evaluates to **0** in every historical
-      period after recalculation.
-- [ ] After recalculation (LibreOffice / the xlsx skill's `recalc.py`), there are
-      **zero formula errors**.
+      period in the rendered `values`.
+- [ ] `render_model` returns empty `cell_errors` (**zero formula errors**).
 
 ---
 
@@ -423,15 +411,15 @@ the forward assumption. It sits directly beneath the Revenue block (§2).
 ### 3.2 — Layout
 
 ```
-  YoY %                                                          [indent once; bold + underlined block header — label only — no data]
-    Revenue from <Stream 1>                                   (%)               [indent once; FORMULA historical = this col ÷ prior col − 1; driver in projection]
-    Revenue from <Stream 2>                                   (%)               [indent once; …repeat per stream…]
+  YoY %                                                          [indent once; block header — label only — no data]
+    Revenue from <Stream 1>                                   (%)               [FORMULA historical = this col ÷ prior col − 1; driver in projection]
+    Revenue from <Stream 2>                                   (%)               […repeat per stream…]
     Revenue from <Stream 3>                                   (%)
-    Other Revenue — % of modeled revenue                      (% of modeled revenue)  [indent once; only if §2 has an Other Revenue line; FORMULA historical = Other Revenue ÷ Σ identified streams; DRIVER in projection (the default seed: guided, else the latest year, then flat); visible]
-  Total Revenue                                               (%)               [indent once, bold; NO sum bar — a growth rate is not a sum; FORMULA = this col ÷ prior col − 1]
+    Other Revenue — % of modeled revenue                      (% of modeled revenue)  [only if §2 has an Other Revenue line; FORMULA historical = Other Revenue ÷ Σ identified streams; DRIVER in projection (the default seed: guided, else the latest year, then flat); visible]
+  Total Revenue                                               (%)               [bold; NO sum bar — a growth rate is not a sum; FORMULA = this col ÷ prior col − 1]
 
-  Memo: CAGR (window)                                                           [indent once; bold + underlined block header — label only]
-    Revenue from <Stream 1>                                   (%)               [indent once; FORMULA, one cell in the last historical column]
+  Memo: CAGR (window)                                                           [indent once; block header — label only]
+    Revenue from <Stream 1>                                   (%)               [FORMULA, one cell in the last historical column]
     Revenue from <Stream 2>                                   (%)
     Revenue from <Stream 3>                                   (%)
 ```
@@ -440,9 +428,9 @@ the forward assumption. It sits directly beneath the Revenue block (§2).
 between the Revenue block (§2), the YoY % block, and the CAGR memo
 block. The stream change rows mirror the stream order used in §2 exactly.
 
-**Borders / fonts:** each block header is bold + underlined at indent once; each stream
-change row is a plain indent-once row; the total's change row is **bold** with a
-**single-lined sum bar** across the data columns. Number formats follow each row's Col D
+**Header level and row kinds:** each block header sits at indent once; each stream
+change row is a plain row; the total's change row is **bold** with no
+sum bar. Number formats follow each row's Col D
 tag. The CAGR memo carries **one value cell per stream** in the last historical column
 (leave its other cells blank).
 
@@ -474,7 +462,7 @@ tag. The CAGR memo carries **one value cell per stream** in the last historical 
       rate) and are justified (stream CAGR + guidance).
 - [ ] Each row's number format follows its Col D tag; row-spacing, plain Col C labels,
       and formula-in-comment rules follow this file's Conventions block.
-- [ ] After recalculation, **zero formula errors**.
+- [ ] `render_model` returns empty `cell_errors` (**zero formula errors**).
 
 ---
 
@@ -552,7 +540,7 @@ its own assumption.
 
 ## Projections (forecast years)
 
-After the **historical** build above (Sections 1 – 5) is laid down, recalculated,
+After the **historical** build above (Sections 1 – 5) is laid down, rendered,
 and footed (the §2 `components − Total (must = 0)` check passes), **extend every
 stream into the projection window** before the downstream handoff (§6). The
 projection window is the **five fiscal years after the last historical year**
@@ -562,30 +550,25 @@ block, continuing the same left → right, oldest → newest order; the build st
 **annual**. The whole build simply **drags across as formulas**; the only forward
 assumptions are **one driver per stream**.
 
-> This section is the **single source of truth** for projection styling and seeding.
+> This section is the **single source of truth** for projection driver cells and seeding.
 > Projection **drivers** use the **red font + dashed-border** convention and the
 > **default seed** (guided, else the latest year, then flat) methodology defined here. The `Memo: CAGR (window)` row
 > stays only as an informational reference the modeler may also consider.
 
-### Driver styling (applies to every projection driver below)
+### Driver cells (applies to every projection driver below)
 
-Mark **every** projection driver cell so it reads as a forward assumption — visually
-distinct from both the formula cells and the historical deepKPI input cells:
+Every projection driver cell is a `driver` cell (`../../../render-tool.md`), which the
+renderer shows as a forward assumption — visually distinct from both the
+formula cells and the historical deepKPI input cells:
 
-- **Font color red** — the "estimated / external values"
-  convention in `../../../../_common/revelata-excel-styling-rules.md`.
-- **A dashed box on all four sides of each individual driver cell** (openpyxl
-  `Side(border_style="dashed")` on `left`, `right`, `top`, `bottom` — one complete
-  box **per cell**, applied **after** any shared row-border pass so a later border
-  write cannot overwrite the box). Do **not** reduce it to a single bottom border.
+- **Red, in a dashed box** — the convention for estimated / external values.
 - **No pale-green fill and no hyperlink** — projection drivers are assumptions, not
   deepKPI-sourced actuals.
-- **Exception to the "formulas are black" rule.** A projection driver keeps the red
-  font + dashed border **even though its default value is a live formula** (the
-  seeding formula below). The red/dashed treatment marks it as the intended override
-  point; every **non-driver** projection cell keeps standard formula styling (black
-  font, no fill, no dashed border) — identical to its historical styling, just
-  dragged one column right.
+- **Exception to the "formulas are black" rule.** A projection driver is a `driver`
+  cell **even though its default value is a live formula** (the seeding formula
+  below). The red/dashed look marks it as the intended override point; every
+  **non-driver** projection cell is an ordinary black formula cell, the same kind as
+  its historical cell, dragged one column right.
 
 ### Driver value methodology (the default seed for every driver)
 
@@ -600,7 +583,7 @@ Unless a driver is called out as an exception below, seed each driver cell as:
 - **Each later projection year (`N+2 … N+5`)** — **equal to the `N+1` cell** (flat):
   `= <driver N+1 cell>`. This holds forward across all remaining projection years.
 - The modeler may type a specific assumption over any driver cell; the red/dashed
-  styling flags exactly which cells are meant to be overwritten. This **default seed** (guided, else the latest change) is the default; the `Memo: CAGR (window)` row stays only as an informational
+  look flags exactly which cells are meant to be overwritten. This **default seed** (guided, else the latest change) is the default; the `Memo: CAGR (window)` row stays only as an informational
   reference the modeler may also consider (leave its projection cells blank — it is a
   single historical memo).
 
@@ -616,7 +599,7 @@ stream identically**:
   forward assumption (red/dashed; `N+1` = the default seed: the guided value, else the
   latest historical `YoY %` value; `N+2 … N+5` = `N+1`).
 - **Repeat for every stream.** Each stream carries its **own independent**
-  `YoY %` driver, seeded and styled the same way — never apply one
+  `YoY %` driver, seeded the same way — never apply one
   company-wide rate to all streams (streams can grow at very different rates; this
   preserves the mix shift).
 
@@ -650,7 +633,7 @@ of modeled revenue, held at the latest ratio, rather than a plug.`
   `YoY %` drivers (and the `Other Revenue` residual's
   `Other Revenue — % of modeled revenue`, if present).
 - **Driver seeding.** Every driver's `N+1` = the default seed (the guided value where the guidance table names it, else the latest historical year) and `N+2 … N+5` = `N+1`, the residual's ratio driver included.
-- **Recalculate** (LibreOffice / the xlsx skill's `recalc.py`) → **zero formula
+- **Render** (`render_model`) → `cell_errors` empty: **zero formula
   errors** and **no circular references** (confirm the §4.2 residual is a share of
   modeled revenue rather than a subtraction in projection).
 - **Foot.** `Total Revenue` = `Σ` streams in every projection year (by construction);

@@ -4,15 +4,15 @@ description: >
   ROUTER — builds the REVENUE section of an operating-model workbook for a US
   public company, but does not build it directly. Invoked by the `operating-model`
   orchestrator, which passes the resolved `company_id`, official company name,
-  workbook path, the shared KPI inventory, and the INDUSTRY already classified by
+  the build directory, the shared KPI inventory, and the INDUSTRY already classified by
   `industry-classification/` (orchestrator Step 1.2). This skill's job is to route
   the build to the industry-specific sub-skill for that industry: `restaurants/`
   for restaurant companies, `retail/` for retailers and consumer-merchandise
   companies (apparel, footwear, grocery, mass / club / dollar stores, specialty
   and beauty retail), `software/` for software / technology companies. No other
   industry reaches this router. The industry sub-skill performs the actual deepKPI
-  pulls and lays out line items beneath the `REVENUE` ALL-CAPS header, formatting
-  per ../../_common/revelata-excel-styling-rules.md.
+  pulls and lays out line items beneath the `REVENUE` ALL-CAPS header, as rows for
+  `render_model`.
 ---
 
 # revenue (industry router)
@@ -31,8 +31,8 @@ Rather than one generic revenue builder, each industry gets a dedicated pipeline
 This router picks the right one.
 
 **Inputs expected from the orchestrator:** resolved `company_id`, official company
-name, the path to the scaffold workbook, the **shared KPI inventory** from the
-orchestrator's `list_kpis` call, and the **industry determination** (restaurant /
+name, the build directory (`model.json` and the stage outputs), the **shared KPI
+inventory** from the orchestrator's `list_kpis` call, and the **industry determination** (restaurant /
 retail / software) from the orchestrator's Step 1.2 — with, for software, the
 **revenue model** (platform / subscription / advertising / mixed) the same step
 returned.
@@ -40,8 +40,9 @@ returned.
 **Data source:** deepKPI only — see `../../_common/data-source-rules.md`. On failure,
 follow `../../_common/connection-failure.md`.
 
-**Formatting:** the downstream industry sub-skill follows
-`../../_common/revelata-excel-styling-rules.md` and builds with the **xlsx** skill.
+**Rows and rendering:** the downstream industry sub-skill composes its rows for
+`render_model` (`../render-tool.md`), and the server styles the sheet per
+`../../_common/revelata-excel-styling-rules.md`.
 
 ## Step 1 — Take the industry as given (do NOT re-classify)
 
@@ -58,7 +59,7 @@ If no industry determination was passed, the orchestrator skipped its Step 1.2:
 
 Based on the classification, hand the build to exactly one sub-skill, passing it
 **all of the inputs this router received** — resolved `company_id`, official
-company name, workbook path, and the shared KPI inventory — plus the industry
+company name, the build directory, and the shared KPI inventory — plus the industry
 determination and, for software, the revenue model, exactly as the orchestrator
 passed them:
 
@@ -87,8 +88,8 @@ and its basis) before handing off, so the routing decision is auditable.
 
 The industry sub-skill is responsible for its own deepKPI pulls (using
 `search_kpis` against the shared inventory for the specific series it needs),
-period columns, formulas, provenance hyperlinks, and styling. This router does
-**not** write to the workbook itself; once it has routed, the industry sub-skill
+period columns, formulas, provenance hyperlinks, rows, notes and comments. This router does
+**not** lay rows itself; once it has routed, the industry sub-skill
 takes over the REVENUE section build. The same applies to
 retail: `retail/retail.md` is a router, so the build begins one level deeper in
 the selected build sub-skill.

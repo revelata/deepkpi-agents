@@ -5,7 +5,7 @@ description: >
   Invoked by the revenue router (`revenue/revenue.md`) once the company has been
   classified as a software / technology business. This skill does NOT build the
   revenue model itself. It receives the resolved `company_id`, official company
-  name, workbook path, and the shared KPI inventory; it evaluates which software-
+  name, the build directory, and the shared KPI inventory; it evaluates which software-
   revenue KPIs are available and routes the build to exactly one sub-build sub-
   skill: `arrBuild/` (ARR build — NRR + customer count + subscription/recurring
   revenue), `trBuild/` (take-rate build — booking-based businesses with total
@@ -17,8 +17,8 @@ description: >
   roll forward on the series the chosen build anchors on, then returns here and
   continues to the chosen build; if neither family is present, the roll forward
   is skipped entirely. The chosen sub-skill performs the actual revenue deepKPI pulls and
-  lays out line items beneath the `REVENUE` ALL-CAPS header, formatting per
-  ../../../_common/revelata-excel-styling-rules.md.
+  lays out line items beneath the `REVENUE` ALL-CAPS header, as rows for
+  `render_model`.
 ---
 
 # revenue — software (build-type router)
@@ -55,8 +55,8 @@ If customer data is **not** present, stage 1 is skipped entirely and control
 goes straight to stage 2.
 
 **Inputs expected from the parent router:** resolved `company_id`, official
-company name, the path to the scaffold workbook, the **shared KPI inventory**, and
-the **revenue model** the orchestrator's industry classification returned for this
+company name, the build directory (`model.json` and the stage outputs), the **shared
+KPI inventory**, and the **revenue model** the orchestrator's industry classification returned for this
 company — `platform`, `subscription`, `advertising` or `mixed`, read once from the
 business description at the orchestrator's Step 1.2. Route B and the ARPU anchor
 (route C) consume it; this router never reads the description itself. If no
@@ -65,9 +65,9 @@ revenue model was passed, **stop** and return control.
 **Data source:** deepKPI only — see `../../../_common/data-source-rules.md`. On
 failure, follow `../../../_common/connection-failure.md`.
 
-**Formatting:** the downstream sub-builds follow
-`../../../_common/revelata-excel-styling-rules.md` and build with the **xlsx**
-skill.
+**Rows and rendering:** the downstream sub-builds compose their rows for `render_model`
+(`../../render-tool.md`), and the server styles the sheet per
+`../../../_common/revelata-excel-styling-rules.md`.
 
 ## Step 1 — Exhaustively search the FULL inventory for the routing KPIs (MANDATORY — do not rush)
 
@@ -322,7 +322,7 @@ note); it is not rolled.
 
 1. **Invoke `customerRollForward/customerRollForward.md`**, passing it **all of
    the inputs this router received** — resolved `company_id`, official company
-   name, workbook path, and the shared KPI inventory — plus the **exact series it
+   name, the build directory, and the shared KPI inventory — plus the **exact series it
    is to track** (from the table above), the **exact series that are breakdowns
    of it**, and a note of **which build type Step 2 selected** so the roll forward
    can align its layout with the revenue build that follows it.
@@ -351,7 +351,7 @@ decision.
 ## Step 4 — Route to the sub-build
 
 Hand the build to exactly one sub-skill, passing it **all of the inputs this
-router received** — resolved `company_id`, official company name, workbook path,
+router received** — resolved `company_id`, official company name, the build directory,
 and the shared KPI inventory — plus a note of **which KPIs satisfied the
 criteria** for the chosen build type, and **whether the customer / user roll
 forward ran and which series it tracks** (so the build knows the count lines are
@@ -386,8 +386,8 @@ dispatch, never left for the ARPU build to find.
 
 The chosen sub-build is responsible for its own deepKPI pulls (using
 `search_kpis` against the shared inventory for the specific series it needs),
-period columns, formulas, provenance hyperlinks, and styling for the revenue
-section. This router does **not** write to the workbook itself; once it has
+period columns, formulas, provenance hyperlinks, rows, notes and comments for the
+revenue section. This router does **not** lay rows itself; once it has
 routed, the revenue sub-build takes over the rest of the REVENUE section.
 
 ## Step 6 — Findings from a stage

@@ -5,7 +5,7 @@ description: >
   operating-model workbook. Invoked by the costs router (`costs/costs.md`) when the
   company was classified as a retail business during the revenue build, and only
   AFTER the REVENUE section is fully built. Receives the resolved `company_id`,
-  official company name, workbook path (with the REVENUE section already laid down),
+  official company name, the build directory (with the REVENUE section already laid down),
   the shared KPI inventory, and the industry determination; builds the retail cost
   structure beneath the `COSTS` ALL-CAPS header. The build reproduces the issuer's
   income-statement operating block — every cost line that sits between net sales and
@@ -30,10 +30,9 @@ description: >
   corporate-only lines (e.g. SG&A) that do not appear in the segment blocks. Costs
   per company-operated location are expressed ONLY when the REVENUE section carries
   the location build's `Company-Operated EOP Balance` contract row — the row's
-  presence is the test, never a flag — otherwise that block is omitted entirely. Pulls series via `search_kpis` from the shared inventory; format per
-  ../../../_common/revelata-excel-styling-rules.md (one row per series, derived cells as
-  live formulas) EXCEPT for time scope / columns, which this build matches to the
-  revenue build. Quality checks: reported Gross Profit must equal Total Revenue −
+  presence is the test, never a flag — otherwise that block is omitted entirely. Pulls series via `search_kpis` from the shared inventory; composes rows for
+  `render_model` (one row per series, derived cells as live formulas); time scope
+  and columns match the revenue build. Quality checks: reported Gross Profit must equal Total Revenue −
   Cost of Sales (gross-profit format), reported Operating Income must equal Total
   Revenue − Total Costs and Expenses, and the consolidated totals must trace cleanly
   up from each segment's lines. Sections: §1 identify the cost lines + segmentation
@@ -64,8 +63,8 @@ By the time control reaches this file, two things are already true:
    the store roll-forward's company-operated unit counts.
 
 **Inputs expected from the router:** resolved `company_id`, official company name,
-the path to the scaffold workbook (with the REVENUE section already built), the
-**shared KPI inventory** from the orchestrator, and the **industry determination**.
+the build directory (`model.json` and the stage outputs, with the REVENUE section
+already built), the **shared KPI inventory** from the orchestrator, and the **industry determination**.
 
 **Also carried forward from the retail revenue router (`../../revenue/retail/retail.md`),
 and required by this build:**
@@ -80,8 +79,8 @@ the REVENUE section — the contract row the location build lays (`../../SKILL.m
 "Contract rows") — which this build verifies itself (§4.1), exactly as the
 net-working-capital build does for its lease driver.
 
-If the build method was not carried forward, **read it off the workbook** (§3.1) rather
-than assuming it; never infer a store fleet or a revenue split from the company's
+If the build method was not carried forward, **read it from the revenue stage outputs
+and the latest `values`** (§3.1) rather than assuming it; never infer a store fleet or a revenue split from the company's
 reputation.
 
 **Data source:** deepKPI only — see `../../../_common/data-source-rules.md`. On
@@ -89,17 +88,14 @@ failure, follow `../../../_common/connection-failure.md`. Do **not** re-run
 `list_kpis`; pull the specific cost series with `search_kpis` against the shared
 inventory.
 
-**Formatting:** follow `../../../_common/revelata-excel-styling-rules.md` and build
-with the **xlsx** skill. All conventions there apply here — one row per distinct
-series, deepKPI-sourced values as pale-green hyperlinked input cells, and
-**every** total / derived / ratio cell as a live `=` formula (never a hardcoded
-number) — **except** for the **time scope and column layout**, which this build
-matches to the revenue build per the section below.
+**Rows and rendering:** this build composes rows for `render_model`
+(`../../render-tool.md`), and the server styles the sheet per
+`../../../_common/revelata-excel-styling-rules.md`. The rows follow these rules: one row
+per distinct series, deepKPI-sourced values as pale-green hyperlinked input cells, and
+**every** total / derived / ratio cell as a live `=` formula (never a hardcoded number).
+The **time scope and column layout** match the revenue build per the section below.
 
-## Time scope and columns (match the revenue build — overrides the common styling rules)
-
-This rule **overrides** the corresponding conventions in
-`../../../_common/revelata-excel-styling-rules.md` for this build:
+## Time scope and columns (match the revenue build)
 
 - **Use the exact period columns the revenue build already laid down.** The cost lines
   must sit **directly beneath the matching revenue rows** so every cost-to-revenue ratio
@@ -112,23 +108,22 @@ This rule **overrides** the corresponding conventions in
   `../../SKILL.md` — the four historical fiscal years plus the five projection years,
   `N+1 … N+5`, after the last historical year; this section mirrors whatever portion of
   that timeline the upstream builds have laid down.)
-- **Retail builds are ANNUAL — do not add a quarterly block.** Unlike some other verticals, no retail revenue sub-build
+- **Retail builds are ANNUAL — do not add quarterly columns.** No revenue sub-build
   lays down quarterly columns: the comp rate, the cohort counts, the store flows, and
-  segment revenue are all annual disclosures. So there is no quarterly block to mirror
-  here, and adding one would put cost columns under nothing. Pull **annual** (`-
-  Annual`) cost series only. The lone exception is the styling rules' standing
-  allowance: if a needed annual value genuinely does not exist in deepKPI and must be
+  segment revenue are all annual disclosures. Pull **annual** (`-
+  Annual`) cost series only. The lone exception: if a needed annual value
+  genuinely does not exist in deepKPI and must be
   summed from that series' four quarters, bring the quarterly rows in as supporting
-  rows, sum them, and place them in an outline group left expanded (no row is hidden;
-  styling rules).
+  rows, sum them, and place them in an outline group left expanded (the row's `hidden`
+  field; no row is hidden).
 - **Adopt the revenue build's fiscal-year column mapping — never re-derive it.** This is the single highest-probability silent error in
   a retail build. Retailers are almost all on a **52/53-week fiscal calendar ending in
   late January or early February**, so a company's "fiscal 2025" ends in **calendar
   2026**, and deepKPI date stamps are inconsistent **between issuers and between series
   within one issuer** (see §2 of `../../revenue/retail/locationBuild/locationBuild.md`).
-  The upstream build already resolved that mapping. Read it off the workbook's existing
-  column headers and write every cost value into the column its fiscal year already
-  owns. **A cost row written one column off its revenue row corrupts every ratio in the
+  The upstream build already resolved that mapping. Read it from the earlier stage
+  outputs and the latest `values` (the fiscal year-ends are in `model.json`) and write
+  every cost value into the column its fiscal year already owns. **A cost row written one column off its revenue row corrupts every ratio in the
   build while still looking entirely plausible.** Before writing any cost line, confirm
   the newest column's reported Total Costs and Expenses (or Cost of Sales) matches the
   figure in the most recent 10-K's income statement; if it does not, your alignment is
@@ -145,7 +140,7 @@ This rule **overrides** the corresponding conventions in
   clear data-quality artifact (order-of-magnitude scaling or a tagging error), do not
   transcribe it. Prefer a clean alternate deepKPI series; if none exists, take the value
   from the company's 10-K "Results of Operations" / "Consolidated Statements of
-  Operations (and Comprehensive Income)" table, mark that cell distinctly (gold fill,
+  Operations (and Comprehensive Income)" table, lay that cell as a 10-K override (gold fill,
   hyperlinked to that filing, with a cell comment that keeps the filing table), and
   record it in the Notes block, one line per override: "Costs: <line> FY<n> is taken
   from the 10-K income statement; the database series was <scaled / mis-tagged /
@@ -218,12 +213,17 @@ references it, it does not re-derive it.
 
 **Conventions that apply to every section (read once):**
 
-- **Signs follow the income statement.** Costs are carried **positive**; a credit
-  within costs (a gain on sale, a settlement credit, other operating income shown
-  inside the cost block) is carried **negative**, exactly as the issuer presents it,
-  so every subtotal is a plain `SUM`. A deepKPI value delivered with the opposite
-  sign is carried with the filing's sign as a 10-K override (gold, hyperlinked, the
-  comment stating the flip); the sign is never corrected inside a formula.
+- **Signs: costs positive, credits negative.** Costs are carried **positive**, and a
+  credit within costs (a gain on sale, a settlement credit, other operating income
+  shown inside the cost block) is carried **negative**, whatever sign the filing
+  prints, so every subtotal is a plain `SUM`. Where deepKPI carries a line with the
+  sign the filing prints, and that sign differs from this build's only because of how
+  the statement presents the line (a cost printed in parentheses, a deduction in a
+  reconciliation), the cell is an ordinary deepKPI input entered with this build's
+  sign, and the row's comment says the filing prints it with the other sign. A 10-K
+  override is never used for that difference: it is used only where deepKPI's
+  **value** disagrees with the filing or is missing ("Never silently substitute
+  data", above). The sign is never corrected inside a formula.
 - **Reference the revenue build — do not re-derive revenue.** Every revenue figure
   this build divides by already exists in the workbook (the `Total Revenue` /
   `Total Revenue` row, the cohort or in-store or unit-revenue lines, the per-banner
@@ -234,7 +234,7 @@ references it, it does not re-derive it.
   the location build's `Company-Operated EOP Balance` row. Pulling a store-count
   series into the COSTS section to stand in for a roll-forward that was not built is
   a violation of §4.1, not a workaround.
-- **Inputs vs. formulas (unchanged from the styling rules).** Only values taken
+- **Inputs vs. formulas.** Only values taken
   straight from deepKPI (each reported cost line, the reported Gross Profit / Total
   Operating Expenses / Operating Income used as checks, and any base-year lookback)
   are **input cells** (pale-green fill,
@@ -266,15 +266,8 @@ references it, it does not re-derive it.
 - **Label / comment / spacing discipline (same as the revenue builds).** Col C
   labels are **plain descriptive text** (the issuer's reported line name); the
   operand recipe for each formula row goes in a **cell comment on the Col C label
-  cell** (author `Cost Build`), not in the visible label. Indentation, bold / border
-  conventions, the italic percent rows, and the one-blank-row-between-blocks rule all
-  follow `../../../_common/revelata-excel-styling-rules.md` exactly as the revenue
-  builds do.
-- **Sum bars run across the data columns only — never the row-header column.** Every sum
-  bar in this build — the single thin top border on `Gross profit`, `Total operating
-  expenses` and `Operating Income (modeled)` — is applied **only to the value cells** — Col E
-  onward. **Never** border **Col C**, and never Col A, Col B, or Col D. The bar sits
-  under the numbers it totals, not beneath the label text.
+  cell**, not in the visible label. Percent rows are italic, as in the revenue
+  builds. One blank row separates blocks, the consolidated dollar block from its percent block included (§3.2); within one banner's block the dollar walkdown and the percent walkdown are adjacent, with no blank row between them.
 - **Number format and units.** Storage, the number-format strings, and the tag grammar
   come from `../../../_common/revelata-excel-units-and-scale.md`, and every row's family
   follows from that file's Rule 4 — an input row's from its deepKPI `unit` field, a
@@ -309,16 +302,14 @@ references it, it does not re-derive it.
   `(USD in <scale>)` means the contract's Rule 2 sets the money scale; every other tag
   is written as it goes in the cell — and the note in **square brackets**: `[deepKPI
   INPUT …]` for a pulled value, `[FORMULA …]` for a computed row, `[DASH …]` for a
-  deliberately empty cell, plus styling (`SUM-BAR`, `italic`) and any presentation
+  deliberately empty cell, plus any row-kind marker (`SUM-BAR`, `italic`) and any presentation
   condition. Sub-header lines carry no tag.
-- **Header hierarchy (per the styling contract).** Only the **ALL-CAPS `COSTS`
-  section header** gets the big-header treatment — **bold, underlined, size 16**.
-  Every **title-case sub-header beneath it** (`Consolidated Costs`,
+- **Header hierarchy.** The **ALL-CAPS `COSTS` section
+  header** is the one section header, and the server lays it. Every **title-case
+  header beneath it** (`Consolidated Costs`,
   `Consolidated Costs — % of revenue`, `Cost per company-operated location`, and the
-  per-banner / per-geography headers) is **bold, underlined, size 12** at the indent
-  the contract's block-header rule gives it — the one sub-header treatment every
-  section shares (`../../../_common/revelata-excel-styling-rules.md`). Do **not** set
-  them to size 16; that big-header look is reserved for the one ALL-CAPS `COSTS` row.
+  per-banner / per-geography headers) is a **sub-header**: a header row, which
+  states its level in its `indent` field (`../../render-tool.md`, "Row").
 
 The sub-sections below specify each piece cell-by-cell. Build them in order; do
 not add cost lines outside this framework.
@@ -327,7 +318,7 @@ not add cost lines outside this framework.
 
 ## Section 1 — Identify the operating line items and decide the segmentation
 
-This first section does no workbook writing of its own. It (a) reads the issuer's
+This first section lays no rows of its own. It (a) reads the issuer's
 operating block, (b) settles which of the two retail presentations it uses, (c)
 resolves whether D&A is a line or is embedded, (d) maps each line to a deepKPI
 series, and (e) decides **how the costs are segmented**, which determines whether the
@@ -366,9 +357,10 @@ and **nothing else**:
   operating-expense lines (selling, general & administrative expenses; any separately
   presented depreciation & amortization; impairment, store-closure, restructuring or
   asset-disposal charges; pre-opening costs; provision for doubtful accounts; other
-  operating income / expense), and any subtotal the issuer itself presents (`Gross
-  profit`, `Total operating expenses`, `Total costs and expenses`). The exact set and
-  labels are issuer-specific (§1.3).
+  operating income / expense), and any subtotal the issuer itself presents. The exact set
+  and labels are issuer-specific (§1.3), with one exception: the all-in total is always
+  labeled `Total Costs and Expenses`, whatever the issuer calls it, and the issuer's
+  caption goes in that row's comment.
 - **Exclude — do not add — anything below the operating line.** No interest expense,
   interest / investment income, other income (expense), income tax provision, equity
   in earnings, or net-income subtotals. Those are owned by the `CONSOLIDATED
@@ -574,9 +566,9 @@ those sections for how the consolidated lines reference the segment lines.
 **Presentation 1 — the gross-profit format:**
 
 ```
-COSTS                                                                                  [ALL-CAPS section header — already in the scaffold]
+COSTS                                                                                  [ALL-CAPS section header — laid by the server, never a row of this build]
 
-Consolidated Costs                                                                     [sub-header: bold + underlined, size 12 — per the styling contract]
+Consolidated Costs                                                                     [sub-header]
     Cost of sales, including buying and occupancy         (USD in <scale>)             [deepKPI INPUT — issuer's line]
   Gross profit                                            (USD in <scale>)             [FORMULA = Total Revenue − Cost of sales; bold, SUM-BAR]
     Gross profit (reported)                               (USD in <scale>)             [deepKPI INPUT — the reported anchor; Presentation 1 only]
@@ -665,11 +657,10 @@ merchandise sold, sits in one contiguous block that `Total Costs and Expenses` s
 - [ ] `Total Costs and Expenses` is a **live `= SUM(...)`** and `Gross profit` /
       `Operating Income (modeled)` are **difference formulas** — never hardcoded.
 - [ ] The `sum − reported (must = 0)` and `modeled − reported (must ≈ 0)` memos
-      evaluate to **0 / ≈0** every period after recalculation (completeness / foot).
+      evaluate to **0 / ≈0** every period in the rendered `values` (completeness / foot).
 - [ ] Cost columns sit **directly beneath** the matching revenue columns, on the
       revenue build's fiscal-year mapping; the newest column ties to the latest 10-K.
-- [ ] Sum bars span the **data columns only**; Col C carries no border.
-- [ ] Styling per the styling rules; after recalculation, **zero formula errors**.
+- [ ] `render_model` returns empty `cell_errors` (**zero formula errors**).
 
 ---
 
@@ -740,12 +731,12 @@ rows inside the `%` cell, and never a re-keyed figure.
 
 ### 3.2 — Layout for the % of revenue block
 
-Place the `% of revenue` block **immediately beneath** the matching dollar block so
-each ratio sits one row under its dollar line and in the same column. Mirror the
+Place the `% of revenue` block directly after the matching dollar block, one blank
+row between the two, each ratio in the same column as its dollar line. Mirror the
 dollar line order:
 
 ```
-Consolidated Costs — % of revenue                                                      [sub-header: bold + underlined, size 12 — per the styling contract]
+Consolidated Costs — % of revenue                                                      [sub-header]
     Cost of sales, including buying and occupancy         (% of net sales)             [FORMULA hist. / red driver proj.; italic; basis in the cell comment; (% of total revenue) when no Net Sales row]
   Gross margin                                            (% of total revenue)         [FORMULA = Gross profit ÷ Total Revenue; italic, bold; basis in the cell comment; Presentation 1 only]
     Selling, general and administrative expenses          (% of total revenue)         [FORMULA hist. / red driver proj.; italic; basis in the cell comment]
@@ -787,11 +778,10 @@ in the comment.
 | `Total Costs and Expenses` | | `(% of total revenue)` | `= <Total Costs and Expenses, this col> ÷ <Total Revenue, this col>` | `"% of total revenue. Total opex ÷ total revenue. (Complement = operating margin.)"` |
 | `Operating margin` | | `(% of total revenue)` | `= <Operating Income (modeled), this col> ÷ <Total Revenue, this col>` | `"% of total revenue. Operating income ÷ total revenue. Derived read, not a driver."` |
 
-- **Historical** % cells are **live formulas** (cost ÷ base) — black font (not green;
-  they are derived, not inputs) — with the accounting **percent** format and italic
-  styling per the styling rules.
+- **Historical** % cells are **live formulas** (cost ÷ base) — black (not green;
+  they are derived, not inputs) — and the rows are italic.
 - **Projected** % cells become **red driver inputs** (the assumption the analyst sets;
-  see §9 for the driver styling and value methodology), and the corresponding **dollar**
+  see §9 for the driver cells and value methodology), and the corresponding **dollar**
   line in §2 flips to `= % × revenue base`. Anchor each forward % on the historical
   trend plus management guidance — merchandise margin and markdown cadence for cost of
   sales, wage and rent inflation against sales leverage for SG&A, and the fact that
@@ -823,9 +813,9 @@ in the comment.
       `BUILD_LOG.md`.
 - [ ] Historical % cells are **live formulas**; projected % cells are **red drivers**
       (§9), and the projected **$** line equals `% × revenue base`.
-- [ ] % rows use the accounting **percent** format, italic; aligned one row under (or
+- [ ] % rows are italic; aligned one row under (or
       beside) the matching dollar line, same column.
-- [ ] After recalculation, **zero formula errors**.
+- [ ] `render_model` returns empty `cell_errors` (**zero formula errors**).
 
 ---
 
@@ -923,7 +913,7 @@ Place this block beneath the dollar / % blocks (per banner, beneath that banner'
 blocks, in the Path C1 case where §4.2 permits a per-banner build):
 
 ```
-Cost per company-operated location                                                     [sub-header: bold + underlined, size 12 — per the styling contract]
+Cost per company-operated location                                                     [sub-header]
     Company-Operated EOP location count                   (locations)                  [FORMULA = ref to the location build's Total — all banners block]
     Cost of sales per location                            (USD millions per location)  [FORMULA = Cost of sales $ ÷ EOP count]
     Selling, general and administrative per location      (USD millions per location)  [FORMULA = SG&A $ ÷ EOP count]
@@ -939,9 +929,9 @@ Cost per company-operated location                                              
 
 - Every cell is a **live formula** (the count is a reference; the per-unit lines are
   ratios) — no hardcodes.
-- Per-location rows are **per-unit money** — `(USD millions per location)`, see "Number
-  format and units" above — and take the contract's per-unit format (decimals at natural
-  precision), **not** the whole-number accounting format of the dollar rows above them.
+- Per-location rows are **per-unit money** and carry the tag `(USD millions per
+  location)` (see "Number format and units" above), **not** the `(USD in <scale>)` tag
+  of the dollar rows above them. The number format follows from the tag.
 - **Cross-check, do not add a row:** compare each per-location cost against the revenue
   build's per-location revenue (`Implied Revenue per Store` in `sqftBuild/`, or modeled
   store net sales ÷ the same EOP count) and confirm the implied store-level margin is
@@ -965,7 +955,7 @@ Cost per company-operated location                                              
       separately.
 - [ ] The per-location cost vs. per-location revenue cross-check was run and recorded
       in `BUILD_LOG.md` (not added as a row, not a workbook note).
-- [ ] After recalculation, **zero formula errors**.
+- [ ] `render_model` returns empty `cell_errors` (**zero formula errors**).
 
 ---
 
@@ -994,15 +984,15 @@ revenue build's per-banner blocks** (which is in turn the location build's banne
 order — keep all three consistent):
 
 ```
-<Banner> — Costs                                                                       [banner header: bold + underlined, size 12]
+<Banner> — Costs                                                                       [banner header]
     <each operating-cost line for this banner>            (USD in <scale>)             [deepKPI INPUT — that banner's reported segment costs]
   Total Costs and Expenses — <Banner>                     (USD in <scale>)             [FORMULA = SUM(this banner's lines); bold, SUM-BAR]
   Operating income — <Banner>                             (USD in <scale>)             [FORMULA = <Banner> revenue − Total Costs and Expenses — <Banner>; bold, SUM-BAR]
   Operating income — <Banner> (reported)                  (USD in <scale>)             [deepKPI INPUT — the reported segment operating income, where the issuer reports one]
   Memo: segment OI modeled − reported (must ≈ 0)          (USD in <scale>)             [FORMULA; italic; laid with the reported row, omitted with it where no reported figure exists]
-<Banner> — Costs as % of segment revenue                                               [sub-header: bold + underlined, size 12]
+<Banner> — Costs as % of segment revenue                                               [sub-header]
     <each line>                                           (% of <Banner> revenue)      [FORMULA = banner cost ÷ banner revenue; italic; basis in the cell comment; the D&A row a derived read in every column, as in §3.3]
-  Total Costs and Expenses — <Banner>                     (% of <Banner> revenue)      [FORMULA; italic; basis in the cell comment]
+  Total Costs and Expenses — <Banner>                     (% of <Banner> revenue)      [FORMULA; italic, bold; basis in the cell comment]
 <Banner 2> …                                                                           [repeat the whole block]
 ```
 
@@ -1031,7 +1021,9 @@ level down.
 - If §4 is built and this banner's own company-operated EOP count exists in the
   roll-forward, the §4 per-location block may also be built **per banner** here (using
   that banner's cost lines and that banner's count) — subject to §4.1 and §4.2.
-- One blank spacer row separates each banner's block from the next.
+- One blank spacer row separates each banner's block from the next; within a
+  banner's block the dollar walkdown and the percent walkdown are adjacent, with no
+  blank row between them.
 
 ### 5.3 — The consolidated costs table (always built under Path C1)
 
@@ -1040,7 +1032,7 @@ banners and foots to the reported consolidated operating block. **This is the §
 table, lifted to the consolidated level**, with each line summing the banners:
 
 ```
-Consolidated Costs                                                                     [sub-header: bold + underlined, size 12 — per the styling contract]
+Consolidated Costs                                                                     [sub-header]
     <each cost line that appears in the banners>          (USD in <scale>)             [FORMULA = Σ that line across banners]
     <corporate-only line, e.g. corporate SG&A>            (USD in <scale>)             [deepKPI INPUT — reported consolidated; see note]
     Depreciation and amortization                         (USD in <scale>)             [FORMULA = Σ banner D&A, or reported consolidated input]
@@ -1048,9 +1040,9 @@ Consolidated Costs                                                              
     Total Costs and Expenses (reported)                   (USD in <scale>)             [deepKPI INPUT — the reported anchor]
     Memo: Total Costs and Expenses sum − reported (must = 0)  (USD in <scale>)         [FORMULA check; 0 every period]
   Operating income                                        (USD in <scale>)             [FORMULA = Total Revenue − Total Costs and Expenses; bold, SUM-BAR]
-Consolidated Costs — % of revenue                                                      [sub-header: bold + underlined, size 12]
+Consolidated Costs — % of revenue                                                      [sub-header]
     <each line>                                           (% of <§3.1 base>)           [FORMULA = consolidated line ÷ its §3.1 base; basis in the cell comment; the D&A row a derived read in every column, as in §3.3]
-  Total Costs and Expenses                                (% of total revenue)         [FORMULA = Total opex ÷ Total Revenue; basis in the cell comment]
+  Total Costs and Expenses                                (% of total revenue)         [FORMULA = Total opex ÷ Total Revenue; italic, bold; basis in the cell comment]
   Gross margin                                            (% of total revenue)         [FORMULA = Gross profit ÷ Total Revenue; Presentation 1 only — the §3.2 read, laid here too]
   Operating margin                                        (% of total revenue)         [FORMULA = Operating Income (modeled) ÷ Total Revenue — the §3.2 read, laid here too]
 ```
@@ -1100,7 +1092,8 @@ the reported figure via the memo check.
 - [ ] §4 per-location block built per banner **only** where that banner's own
       company-operated EOP count exists and the §4.1 row test holds.
 - [ ] The consolidated `Total Costs and Expenses` traces cleanly up from the segment
-      lines (followable summation); after recalculation, **zero formula errors**.
+      lines (followable summation); `render_model` returns empty `cell_errors`
+      (**zero formula errors**).
 
 ---
 
@@ -1117,13 +1110,13 @@ For **each geography**, lay a self-contained §2 dollar walkdown and §3 % walkd
 that geography's operating costs:
 
 ```
-<Geography> — Costs                                                                    [geography header: bold + underlined, size 12]
+<Geography> — Costs                                                                    [geography header]
     <each operating-cost line for this geography>         (USD in <scale>)             [deepKPI INPUT — that geography's reported costs]
   Total Costs and Expenses — <Geography>                  (USD in <scale>)             [FORMULA = SUM(this geography's lines); bold, SUM-BAR]
   Operating income — <Geography>                          (USD in <scale>)             [FORMULA = <Geography> revenue − Total Costs and Expenses — <Geography>; bold, SUM-BAR]
-<Geography> — Costs as % of segment revenue                                            [sub-header: bold + underlined, size 12]
+<Geography> — Costs as % of segment revenue                                            [sub-header]
     <each line>                                           (% of <Geography> revenue)   [FORMULA = geography cost ÷ geography revenue; italic; basis in the cell comment; the D&A row a derived read in every column, as in §3.3]
-  Total Costs and Expenses — <Geography>                  (% of <Geography> revenue)   [FORMULA; italic; basis in the cell comment]
+  Total Costs and Expenses — <Geography>                  (% of <Geography> revenue)   [FORMULA; italic, bold; basis in the cell comment]
 <Geography 2> …                                                                        [repeat]
 ```
 
@@ -1170,15 +1163,15 @@ consolidated table is what makes the geographic build foot and traceable.
 - [ ] Consolidated **% table** applies the §3.1 base; D&A excluded everywhere.
 - [ ] §4 per-location block built only where the §4.1 row test holds and the matching
       company-operated count exists at the level being divided.
-- [ ] The consolidated total traces cleanly up from the geography totals; after
-      recalculation, **zero formula errors**.
+- [ ] The consolidated total traces cleanly up from the geography totals;
+      `render_model` returns empty `cell_errors` (**zero formula errors**).
 
 ---
 
 ## Section 7 — Quality checks and the foot
 
-Before declaring the cost build done, verify **every** required quality check with live
-formulas in the workbook (not by eyeballing):
+Before declaring the cost build done, verify **every** required quality check from the
+`values` of the latest `render_model` response (not by eyeballing):
 
 ### 7.1 — Gross Profit and Operating Income foots (quality check 1)
 
@@ -1218,10 +1211,10 @@ Confirm that every cost row sits on the revenue build's fiscal-year columns:
 - Any reported `Gross margin %` / `SG&A rate` series in the inventory agrees with the
   computed ratio for the same year (§3.1's cross-check).
 
-### 7.4 — Final recalculation
+### 7.4 — Final render
 
-Recalculate the workbook (LibreOffice / the xlsx skill's `recalc.py`) and confirm
-**zero formula errors**, that the Gross Profit and Operating Income memos are ≈ 0 every
+Call `render_model` and confirm `cell_errors` is empty
+(**zero formula errors**), that the Gross Profit and Operating Income memos are ≈ 0 every
 historical period, and that the consolidated `sum − reported` memo is 0 every period.
 
 ---
@@ -1313,7 +1306,7 @@ when those are projected — are the model's **true assumptions**. They are the 
 cells in this build an analyst is meant to dial. Every projected **dollar** cost is
 computed from them, so they are the **drivers**.
 
-**Driver styling — RED font.** Mark **every forward driver cell red**, the styling rules' color for **estimated / assumption values**. This
+**Driver cells.** Every forward driver cell is a `driver` cell (`../../render-tool.md`), which the renderer shows in **red**, the color for **estimated / assumption values**. This
 makes the assumption set visible at a glance and separates the drivers an analyst may
 change from the black formula cells they should not. Driver cells receive **no**
 pale-green input fill and **no** provenance hyperlink — they are assumptions, not
@@ -1392,7 +1385,7 @@ For **each** `% of revenue` line **except D&A**:
 
 - Leave the **historical** `%` cells exactly as §3 laid them (`= cost ÷ matched revenue
   base`, black).
-- Fill the **forward** `%` cells with the §9.1 driver methodology — `N+1` = the default seed (guided, else the latest year), each later year `= the N+1 cell` — and color every forward cell **red**.
+- Fill the **forward** `%` cells with the §9.1 driver methodology — `N+1` = the default seed (guided, else the latest year), each later year `= the N+1 cell` — every forward cell a **red** driver.
   An episodic line takes its seed from `../episodicLines.md` instead of the default
   seed (§9.1); it is red and flat forward like every other driver.
 - **D&A**: the `%` cells stay the **black formula** `= D&A $ ÷ Total Revenue` in the
@@ -1405,7 +1398,7 @@ For **each** `% of revenue` line **except D&A**:
 ### 9.3 — `Consolidated Costs` ($) — project each dollar cost from its driver
 
 With the drivers set, fill the forward **dollar** columns of the §2 walkdown. **Do not
-alter any historical dollar value or the historical input styling.** For each projection
+alter any historical dollar value or the kind of any historical cell.** For each projection
 column:
 
 - **Each operating-cost line except D&A** = its **forward `% of revenue` driver (this
@@ -1569,14 +1562,14 @@ B), has no row and no driver, and its memo row stays blank forward.
 - [ ] **`Gross profit (modeled)`** and **`Operating Income (modeled)`** formulas carried
       forward (black); their **reported** rows and the **modeled − reported** memos are
       **blank** in the projection columns; historicals untouched.
-- [ ] After recalculation, **zero formula errors**; historical quality checks (§7) still
+- [ ] `render_model` returns empty `cell_errors` (**zero formula errors**); historical quality checks (§7) still
       pass unchanged.
 
 ---
 
 ## Section 10 — Downstream handoff
 
-After the cost build is laid down, recalculated, and every quality check passes:
+After the cost build is laid down, rendered, and every quality check passes:
 
 - Confirm **zero formula errors**, the **Gross Profit** and **Operating Income** memos
   ≈ 0 every historical period, and the consolidated `sum − reported` memo = 0 every
@@ -1635,7 +1628,7 @@ statements, and all other sections are owned by their respective skills.*
 ## Dependencies — rows this build references but does not lay
 
 Per `../../SKILL.md` Step 4.2: this build may report a row as missing upstream only if it is
-listed here, its condition evaluates true, and no row in the owner's module matches it.
+listed here, its condition evaluates true, and no row in the owner's stage output matches it.
 Condition false means the fallback, not a finding.
 
 | Row (as referenced here) | Owner | Exists when | Fallback when the condition is false |
