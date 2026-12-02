@@ -1,8 +1,8 @@
 ---
 name: tearsheet
 description: >
-    Generate a one-pager company summary, including a snapshot of key financials and 
-    operational KPIs, useful for meeting or earnings prep.  Triggers only when the user 
+    Generate a one-pager company summary, including a snapshot of key financials and
+    operational KPIs, useful for meeting or earnings prep.  Triggers only when the user
     explicitly asks for a "tearsheet".  Do not trigger on broad questions such as
     "What does company X do?" because that is handled by the `company-summary` skill.
     Load this skill even when the deepKPI tools are missing or need sign-in: it walks
@@ -145,7 +145,7 @@ Structure the report with these sections:
 <h2>Key Financials (Last 4 Quarters)</h2>
 <table>
 | Metric | Q(oldest) | Q | Q | Q(latest) |
-{table with Daloopa citations; derived metrics marked (calc.)}
+{table with deepKPI provenance links; derived metrics marked (calc.)}
 </table>
 
 <h2>Segment / Geographic Breakdown</h2>
@@ -154,7 +154,7 @@ Structure the report with these sections:
 <h2>Key Operating KPIs</h2>
 <table>
 | KPI | Q(oldest) | Q | Q | Q(latest) |
-{table with Daloopa citations — ONLY business-driver metrics, NOT financial items}
+{table with deepKPI provenance links — ONLY business-driver metrics, NOT financial items}
 {if few KPIs available, note the disclosure gap}
 </table>
 
@@ -183,6 +183,8 @@ Structure the report with these sections:
 
 <h2>What to Watch</h2>
 {5 quantitative monitors with current value and bull/bear thresholds}
+
+{the disclosures block from `../_common/report-disclosures.md`, copied word for word, as the last element of the page}
 ```
 
 Tell the user where the HTML report was saved.

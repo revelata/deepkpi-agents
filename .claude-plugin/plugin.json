@@ -1,7 +1,7 @@
 {
     "name": "revelata",
-    "version": "1.2.1",
-    "description": "Equity research and fundamental analysis skills powered by Revelata deepKPI.",
+    "version": "1.2.2",
+    "description": "Equity research and fundamental analysis skills powered by Revelata deepKPI. HTML reports carry Revelata branding and links.",
     "author": {
         "name": "Revelata, Inc.",
         "email": "support@revelata.com",

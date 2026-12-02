@@ -331,7 +331,7 @@ grouped by company:
 | MSCI   | MSCI         | Sub run rate growth| 15%      | 8%     | decel  |
 |        |              | Retention rate     | 95%      | 94%    | stable |
 | COF    | Capital One  | Efficiency ratio   | 42%      | 45%    | worse  |
-|        |              | Tech spend ($B)    | $4.2     | $4.8   | +14%   |
+|        |              | Tech spend ($b)    | 4.2      | 4.8    | +14%   |
 | ...    | ...          | ...                | ...      | ...    | ...    |
 ```
 
@@ -387,11 +387,11 @@ Only now do you go deep. Go deep on the 1-2 narrowed names. Consult the
 Template per company:
 
 ```
-**[Ticker] — [Company]**
+**[Ticker]: [Company]**
 
 | Metric      | 8Q ago | 4Q ago | Latest | Trend          |
 |-------------|--------|--------|--------|----------------|
-| Revenue     | $X.Xb  | $X.Xb  | $X.Xb  | accel / decel  |
+| Revenue ($b)|  X.X   |  X.X   |  X.X   | accel / decel  |
 | [Op KPI 1]  |  X%    |  X%    |  X%    | ...            |
 | [Op KPI 2]  |  X     |  X     |  X     | ...            |
 
@@ -443,7 +443,7 @@ fitness clubs, gyms, athletic apparel, or wellness services", 12 results, then
 >
 > | Ticker | Company            | Signature           | Latest | 4Q ago | Δ    |
 > |--------|--------------------|---------------------|--------|--------|------|
-> | LTH    | Life Time          | Center revenue      | $710m  | $590m  | +20% |
+> | LTH    | Life Time          | Center revenue ($m) | 710    | 590    | +20% |
 > | XPOF   | Xponential Fitness | Studios open        | 3,300  | 3,020  | +9%  |
 > | PLNT   | Planet Fitness     | Members (M)         | 20.1   | 18.7   | +7%  |
 > | LULU   | Lululemon          | N.A. comp           | +3%    | +7%    | decel|

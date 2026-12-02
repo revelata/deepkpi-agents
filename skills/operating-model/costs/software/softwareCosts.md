@@ -1164,8 +1164,8 @@ forward dollars are held flat at the `N` value (red driver); its `%` cell stays 
 - [ ] **Segment detail** projects **only** where the segment build exists forward;
       otherwise the segment block is blank in the projection columns while the
       consolidated block still projects.
-- [ ] `render_model` returns empty `cell_errors` (**zero formula errors**); historical quality checks (§6) still
-      pass unchanged.
+- [ ] `render_model` returns empty `cell_errors` (**zero formula errors**); historical quality checks (§6)
+      still pass, unchanged.
 
 ---
 

@@ -1200,7 +1200,7 @@ from the depreciation schedule; its `%` cells stay the black ratio formula.
       **`Operating Income (reported)`** and the **modeled − reported** memo are
       **blank** in the projection columns; historicals untouched.
 - [ ] `render_model` returns empty `cell_errors` (**zero formula errors**); historical quality checks (§7)
-      still pass unchanged.
+      still pass, unchanged.
 
 ---
 
