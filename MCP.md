@@ -22,7 +22,7 @@ We provide trusted context for your financial AI agents.  Every returned KPI dat
 Open source agentic skills that teach agents how to use these tools for common workflows — seasonality analysis, implied metric derivation, analyst report pressure-testing, benchmarking, and more — can be found at [GitHub](https://github.com/revelata/deepkpi-agents).  
 
 ### Free to try. 
-100 free credits/month per user. Lookups and filing listings are always free; extraction and search calls are priced per result. International coverage (Japan, China, Hong Kong, and Singapore) available to enterprise clients.
+Free credits every month for each user. Lookups and filing listings are always free; extraction and search calls are priced per result. International coverage (Japan, China, Hong Kong, and Singapore) available to enterprise clients.
 
 ---
 

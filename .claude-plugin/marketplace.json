@@ -1,7 +1,7 @@
 {
     "$schema": "https://json.schemastore.org/claude-code-marketplace.json",
     "name": "revelata-marketplace",
-    "description": "Trusted context for financial AI. Visit www.revelata.com.",
+    "description": "Stable context for financial AI. Visit www.revelata.com.",
     "owner": {
         "name": "Revelata, Inc.",
         "email": "support@revelata.com"
@@ -10,7 +10,7 @@
         {
             "name": "revelata",
             "source": "./",
-            "description": "Equity research and fundamental analysis skills powered by Revelata deepKPI. HTML reports carry Revelata branding and links.",
+            "description": "Equity research and fundamental analysis skills powered by Revelata deepKPI.",
             "skills": "./skills"
         }
     ]

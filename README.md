@@ -24,6 +24,8 @@ Authentication is via **OAuth** with your Revelata account. For manual MCP serve
 | `ideas`           | Guides users without a specific company or thesis through idea generation — interactive interview, screen, and deep-dive.                                                                           |
 | `revelata`        | Orchestrates complex multi-step research that crosses multiple workflows.                                                                                                                           |
 
+HTML reports from the `pressure-test`, `benchmark` and `tearsheet` skills carry Revelata branding and a link to this repository.
+
 ## Installation
 
 We integrate into the following agentic frameworks:
