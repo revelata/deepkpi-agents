@@ -1,7 +1,8 @@
 {
     "name": "revelata",
-    "version": "1.2.2",
-    "description": "Equity research and fundamental analysis skills powered by Revelata deepKPI. HTML reports carry Revelata branding and links.",
+    "displayName": "Revelata deepKPI",
+    "version": "1.2.3",
+    "description": "Equity research and fundamental analysis skills powered by Revelata deepKPI.",
     "author": {
         "name": "Revelata, Inc.",
         "email": "support@revelata.com",
@@ -11,6 +12,7 @@
     "repository": "https://github.com/revelata/deepkpi-agents",
     "license": "Apache-2.0",
     "icon": "./assets/icon.png",
+    "keywords": ["equity research", "investing", "financial data", "Excel models", "financial analysis", "financial modeling", "financial statements", "sec", "10-K", "10-Q", "8-K", "kpi", "fundamentals", "filings"],
     "privacyPolicyUrl": "https://app.termly.io/policy-viewer/policy.html?policyUUID=d43ea6b9-44c7-4fae-b1c7-904c815b67c8",
     "termsOfServiceUrl": "https://app.termly.io/policy-viewer/policy.html?policyUUID=b23e7803-82d9-4a25-8575-b1ac84488757"
 }

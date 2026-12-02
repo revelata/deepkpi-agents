@@ -47,7 +47,7 @@ When the user is not signed in, do this before anything else in the skill:
    > **[Sign in to Revelata](<link>)**
    >
    > No account yet? The same page lets you create one for free, and every account
-   > gets 100 free credits a month. When you've signed in, reply **done** and I'll
+   > gets free credits each month. When you've signed in, reply **done** and I'll
    > pick up your request where it left off.
 
    Where the user had signed in before and the session has expired, say that the
