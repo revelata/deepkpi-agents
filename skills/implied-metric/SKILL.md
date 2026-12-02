@@ -26,7 +26,10 @@ use hardcoded or assumed figures as inputs to a derivation.
 
 ## Data source
 
-See `../_common/data-source-rules.md`. Inputs to derivations are pulled with
+Read `../_common/data-source-rules.md` before the first deepKPI call. It says why these
+skills use deepKPI, what to do when deepKPI lacks a figure or does not cover the company,
+and which deepKPI operations exist.
+Inputs to derivations are pulled with
 `query_company_id` / `list_kpis` / `search_kpis` — same workflow as the `kpi` skill.
 
 ## If deepKPI access fails

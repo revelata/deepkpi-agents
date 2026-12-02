@@ -29,8 +29,9 @@ skill below.
 
 ## Data access
 
-See `../_common/data-source-rules.md` — single source of truth for how to call
-deepKPI through the Revelata MCP server. Every skill below depends on this.
+Read `../_common/data-source-rules.md` before the first deepKPI call. It says why these
+skills use deepKPI, what to do when deepKPI lacks a figure or does not cover the company,
+and which deepKPI operations exist. Every skill below depends on it.
 
 ## If deepKPI access fails
 
@@ -50,7 +51,7 @@ apply to a single request — chain through all that fit.
 | No specific company or thesis — "what should I invest in?", "what stock should I buy?", **new ideas**, **interesting companies**, boredom / open exploration | `ideas` — interactive funnel + `company_summary_search` screen; then `kpi` for deep pulls |
 | Pull historical KPIs / financials from deepKPI | `kpi` |
 | **What a company does**, **segments / geographies**, or **thematic** "who does X?" lists | `company-summary` — named company: `get_company_summary` / `get_company_segments`; discovery: `company_summary_search` then hydrate as needed |
-| Pull **full filing markdown** into chat, **verbatim SEC text**, quotes, MD&A / risk-factor language, or "what did they say" | `filing` — **before any web/SEC.gov**: `list_sec_filing_markdowns` (free) → `get_sec_filing_markdown` (10 credits). Return full markdown when they want the document; blockquoted excerpts for quote-style asks; no paraphrase as quotes |
+| Pull **full filing markdown** into chat, **verbatim SEC text**, quotes, MD&A / risk-factor language, or "what did they say" | `filing` — **always start here**: `list_sec_filing_markdowns` (free) → `get_sec_filing_markdown` (10 credits). Return full markdown when they want the document; blockquoted excerpts for quote-style asks; no paraphrase as quotes |
 | Derive missing Q4 numbers, a segment remainder, or per-unit economics (ASP, ARPU, AUV, take rate) | `implied-metric` |
 | Split annual forecasts into quarterly estimates / seasonality patterns | `seasonality` |
 | **Build an operating model** in Excel — revenue, costs, consolidated financials, depreciation, NWC, for a restaurant, retail or software company | `operating-model` — orchestrates section sub-skills; read `kpi` for raw pulls only when the user wants data without the full model workflow |
@@ -82,7 +83,7 @@ time series.
 
 **`filing`** — **SEC filing markdown** in chat: full filing or excerpts,
 verbatim quotes, MD&A / risk language. Tools: `list_sec_filing_markdowns` →
-`get_sec_filing_markdown`, source hierarchy (tool-first, not web), blockquote
+`get_sec_filing_markdown`, source hierarchy (**always** deepKPI tools first), blockquote
 discipline for quote-style asks. Distinct purpose from KPI time series.
 
 **`implied-metric`** — Compute metrics that deepKPI doesn't report directly from
@@ -114,7 +115,7 @@ html-template reference), Excel via
 
 **`ideas`** — Onramp when the user has **no ticker and no thesis**: rapid
 interview (multiple-choice by default), `company_summary_search` for a 10–15
-name screen with thesis-matched KPIs, then deep pulls on 1–2 chosen names per
+name screen with thesis-matched KPIs, then deep dives on 1–2 chosen names per
 
 `kpi`. Use `list_kpis` / `search_kpis` for diagnostic KPI concepts. **No**
 default Excel offer. Not for users who already named a company or a specific

@@ -45,9 +45,9 @@ computed, `seasonality` for seasonal work, and follow
 
 ## Shared rules (do not drop when customizing)
 
-- **deepKPI is the source of truth** for reported numbers — no training-data guesses.
+- **Users expect deepKPI to be the source of truth** for reported numbers, so that each number can be traced to its exact place in a filing.
 - **Provenance:** `[value](exact-url)`; copy URLs exactly as the API returns; never invent links.
-- **Connection failures:** follow `../_common/connection-failure.md` — STOP and ask before falling back to other sources.
+- **Connection failures:** follow `../_common/connection-failure.md` — STOP and ask.
 - **Imputation / Q4:** fill **gaps in the same row** as the quarterly series; Excel formula in the period column — **not** a separate "Q4 (derived)" row for the same stream.
 - **Excel:** derived cells are **live `=` formulas**; deepKPI inputs green styling per `../_common/revelata-excel-styling-rules.md`; no redundant Source rows — hyperlinks on values.
 - **Revelata / deepKPI access:** account and credentials per your environment ([revelata.com](https://www.revelata.com)).

@@ -126,7 +126,7 @@ Returns a **structured segment breakdown** (derived from the company’s latest 
 
 ### `list_sec_filing_markdowns`
 
-Lists SEC filings available as markdown for a given **CIK**. Use this to discover valid `acc_no` and `seq_no` values before fetching content. **Agent workflow:** the **`filing`** skill (tool-first, before web/SEC.gov).
+Lists SEC filings available as markdown for a given **CIK**. Use this to discover valid `acc_no` and `seq_no` values before fetching content. **Agent workflow:** the **`filing`** skill.
 
 **Parameters:** `cik` (int), `form_type` (optional string, e.g. `10-K`), `start_date` (optional `YYYY-MM-DD`), `end_date` (optional `YYYY-MM-DD`).
 

@@ -23,8 +23,9 @@ and use to form an independent view — every number is clickable back to its so
 
 ## Data source
 
-See `../_common/data-source-rules.md` for how deepKPI is reached and the canonical
-inventory of deepKPI operations.
+Read `../_common/data-source-rules.md` before the first deepKPI call. It says why these
+skills use deepKPI, what to do when deepKPI lacks a figure or does not cover the company,
+and which deepKPI operations exist.
 
 ## If deepKPI access fails
 

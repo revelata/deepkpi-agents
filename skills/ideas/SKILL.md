@@ -5,7 +5,7 @@ description: >
   prompts like "what should I invest in?", "help me come up with new ideas",
   "what interesting companies are out there?", "what stock should I buy", "any good ideas?",
   "what's interesting right now?", "help me find something to research", or "I'm bored, what should I
-  look at" into a short rapid-fire interview, then pulls real operating data on
+  look at" into a short rapid-fire interview, then shows real operating data on
   1-2 names. Use whenever a user shows up without a specific company or thesis.
   Also trigger when users describe a vibe or trend they've noticed ("everyone's
   ordering delivery now", "my kids only watch YouTube", "dollar stores are
@@ -30,8 +30,9 @@ keep exploring with them.
 
 ## Data source
 
-See `../_common/data-source-rules.md` for how deepKPI is reached and the canonical
-inventory of deepKPI operations.
+Read `../_common/data-source-rules.md` before the first deepKPI call. It says why these
+skills use deepKPI, what to do when deepKPI lacks a figure or does not cover the company,
+and which deepKPI operations exist.
 
 ## If deepKPI access fails
 
@@ -42,15 +43,15 @@ before falling back.
 
 ## Dependencies
 
-Before pulling KPI time series, consult the `kpi` skill (provenance,
-`list_kpis` / `search_kpis`, parallel pulls). For thematic company discovery via natural-language
+Before getting KPI time series, consult the `kpi` skill (provenance,
+`list_kpis` / `search_kpis`, parallel calls). For thematic company discovery via natural-language
 queries, use the `company_summary_search` tool per the `company-summary` skill.
-For diagnostic KPI *concepts* by sector when choosing what to pull, use
+For diagnostic KPI *concepts* by sector when choosing what to get, use
 `list_kpis` / `search_kpis` (and the `kpi` skill) rather than guessing names.
 
 ## Style rules — enforce strictly
 
-**Keep each turn tight. Let the conversation run long.** The goal is a
+**Keep each turn tight. Let the conversation go long.** The goal is a
 high-tempo dialogue — many short exchanges — not a few monologues. Don't
 front-load; let information come out over multiple turns as the user
 reacts.
@@ -66,11 +67,12 @@ reacts.
 - **Short messages.** Interview turns: 1-3 sentences. Data turns: a compact
   table + 1-2 line read. Close-the-loop turns: 2-4 bullets. Never a wall
   of text.
-- **No narration.** Don't explain what you're about to do. Do it.
+- **Show, don't narrate.** Don't explain what you're about to do; the user isn't
+  interested. Just give the result.
 - **Data first, prose second.** Table / numbers up top, one-line
   interpretation below. Not the reverse.
 - **Cut hedges and filler.** No "great question", "let me know if...",
-  "happy to dig deeper", "that's a fascinating observation". Just work.
+  "happy to dig deeper", "that's a fascinating observation". Go straight to the substance.
 - **Plain English, not jargon.** Define terms in 3 words max the first
   time: "comps (same-store sales)".
 - **Every number gets a provenance link.** deepKPI returns
@@ -80,7 +82,7 @@ reacts.
 - **Use charts liberally.** Unlike most deepKPI workflows, this skill
   should produce charts whenever a trend is clearer visually than in a
   table — line charts for multi-quarter trends, bar charts for
-  cross-company comparisons. Don't ask permission; just chart it.
+  cross-company comparisons. The user expects charts, so include them by default.
   Charts make the data land faster for the target user.
 - **No investing advice.** Describe operating reality, not buy/sell framing. IMPORTANT.
 - **Always hand the turn back.** End with a question or an offer, not a
@@ -97,11 +99,12 @@ reacts.
 
 The shape is a **funnel**, not a pick-two-and-go:
 
-```
-observation → broad screen (10-15 names) → user narrows →
-  deep pull (1-2 names, 8-12 quarters) → close loop → back to the screen
-  (or a new observation)
-```
+1. The user's observation
+2. A broad screen of 10-15 names
+3. The user narrows it
+4. A deep dive on 1-2 names over 8-12 quarters
+5. Close the loop
+6. Back to the screen, or on to a new observation
 
 The broad screen is what makes this skill useful. Picking two obvious
 names off the top of your head is worthless — the user could do that.
@@ -112,7 +115,7 @@ with a signature operating KPI on each. That's the value.
 
 Drive the whole interview through the `AskUserQuestion` multiple-choice
 tool. The user should be clicking, not typing, for most of the funnel.
-Every question should have an "Other" escape hatch (which AskUserQuestion
+Every question should have an "Other" option (which AskUserQuestion
 provides automatically), but the options you offer should be good enough
 that most users don't need it.
 
@@ -168,8 +171,8 @@ Other for free text:
 - "Netflix"
 - "Apple"
 
-When they name a company, don't just pull that company. The goal is to
-use their admired company as a *seed* to explore its neighborhood —
+When they name a company, don't just look up that company. The goal is to
+use their admired company as a *starting point* to explore its neighborhood —
 competitors, suppliers, adjacent plays. Use `company_summary_search` with a
 description of what the admired company does to find 10-15 related names.
 Then in Q3-Q5 below, ask what about this company they admire, and what
@@ -257,14 +260,14 @@ mix; use this answer to weight which names you feature.
 Bridge to the screen in one short line:
 > Found [N] public companies tied to [theme]. Here's how they're trending:
 
-Don't recap the survey answers. Don't explain what you're about to do.
-The screen is the payoff.
+Don't recap the survey answers or describe the next step. The screen is what
+the user came for.
 
 #### When the user types instead of clicking
 
 If the user skips the survey and types a concrete observation ("my gym
 is packed", "nobody buys new cars") or names a company, that's fine —
-harvest whatever Q1-Q5 info you can infer, skip the questions you
+take whatever Q1-Q5 info you can infer, skip the questions you
 already know, and ask only the remaining ones. The survey is a scaffold
 for users who don't know what to say, not a gate.
 
@@ -291,20 +294,20 @@ their angle, their preferred story type) and pick KPIs that directly
 speak to it.
 
 For example, if the user's thesis is "AI is automating finance work":
-- Don't just pull revenue growth (that tells you nothing about AI)
-- Pull **efficiency ratio** (is the bank getting more done with less?),
+- Don't just show revenue growth (that tells you nothing about AI)
+- Show **efficiency ratio** (is the bank getting more done with less?),
   **headcount** (are they hiring fewer?), **tech spend as % of revenue**
   (are they investing?), **operating leverage** (is margin expanding
   faster than revenue?)
 
 If the thesis is "gyms are packed":
-- Don't just pull revenue
-- Pull **member count** (is it actually growing?), **same-club revenue**
+- Don't just show revenue
+- Show **member count** (is it actually growing?), **same-club revenue**
   (are existing locations getting busier?), **dues per member** (pricing
   power?), **new unit openings** (are they expanding?)
 
 If the thesis is "I admire Costco's membership model":
-- Pull **membership renewal rate**, **fee income growth**, **member
+- Show **membership renewal rate**, **fee income growth**, **member
   count**, **comp traffic vs. ticket decomposition**
 
 The point: every screen KPI should make the user go "oh, that's
@@ -368,9 +371,9 @@ Example:
 
 If the user picks "Other" and types something, roll with it.
 
-### 4. Deep pull — 8-12 quarters, multi-KPI
+### 4. Deep dive — 8-12 quarters, multi-KPI
 
-Only now do you go deep. Pull on the 1-2 narrowed names. Consult the
+Only now do you go deep. Go deep on the 1-2 narrowed names. Consult the
 `kpi` skill for mechanics.
 
 - 8-12 quarters minimum
@@ -379,7 +382,7 @@ Only now do you go deep. Pull on the 1-2 narrowed names. Consult the
   not just revenue
 - Same KPIs across both names if comparing, so the tables line up
 
-### 5. Present the deep pull — data forward
+### 5. Present the deep dive — data forward
 
 Template per company:
 
@@ -398,7 +401,7 @@ Template per company:
 Table first, one-line read below. No walls of prose. No repeating the
 numbers in sentence form. All values must use provenance links. Follow
 the table with a chart (line chart for the trend, grouped bar for
-cross-company comparison) — the deep pull is where charts add the most
+cross-company comparison) — the deep dive is where charts add the most
 value.
 
 ### 6. Close the loop — bullets, not paragraphs
@@ -414,7 +417,7 @@ Then use `AskUserQuestion` to offer the next step:
 - "Go deeper on [Ticker just analyzed] — more KPIs, longer history"
 - "Start over with a different observation"
 
-Stop there. Don't re-summarize. Don't editorialize. The funnel runs
+Stop there. Don't re-summarize. Don't editorialize. The funnel starts
 again from whichever point they pick.
 
 ---
@@ -432,9 +435,9 @@ kids — anything feeling different?
 
 **User:** gyms in general I think, my friends say the same
 
-**You:** *[runs `company_summary_search` for "US public company operating fitness
-clubs, gyms, athletic apparel, or wellness services", 12 results, then
-pulls one signature KPI per name]*
+**You:** *[the screen: a `company_summary_search` for "US public company operating
+fitness clubs, gyms, athletic apparel, or wellness services", 12 results, then
+`list_kpis` and `search_kpis` for one signature KPI per name]*
 
 > **Theme:** broad fitness / wellness consumer spending
 >
@@ -450,7 +453,7 @@ pulls one signature KPI per name]*
 > | LIFW   | MSP Recovery       | n/a                 | —      | —      | —    |
 >
 > Pattern: brick-and-mortar gyms accelerating, athletic apparel mixed
-> (ONON ripping, NKE falling). Which angle — gyms or the apparel
+> (ONON surging, NKE falling). Which angle — gyms or the apparel
 > divergence?
 
 **User:** oh interesting, the apparel thing. why is nike falling if on is up?
@@ -492,7 +495,7 @@ if prompted.
 
 ## Tool usage notes
 
-**Speed matters.** The user is watching you work. Minimize round-trips:
+**Speed matters.** The user is watching you work. Keep the number of tool-call rounds low:
 
 - **Batch tool calls in parallel** wherever possible. When building the
   screen, call `list_kpis` for all 10 companies at once (they're free),
@@ -511,13 +514,13 @@ if prompted.
   (members, subs, stores, orders, volume) over a financial one —
   unit metrics are more intuitive for new users. Fall back to revenue
   growth if no clean unit KPI is available.
-- If `company_summary_search` returns something irrelevant, drop it from the
-  table silently. Don't explain.
+- If `company_summary_search` returns something irrelevant, leave it out of the
+  table because the user doesn't expect to see it.
 
 ## Reference
 
 Use `list_kpis` / `search_kpis` (via the `kpi` skill) when picking signature KPIs
-for the broad screen and the fuller set for the deep pull — prefer unit /
+for the broad screen and the fuller set for the deep dive — prefer unit /
 operating metrics over financials when both exist.
 
 ## When not to use

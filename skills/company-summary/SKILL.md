@@ -23,8 +23,9 @@ skill instead.
 
 ## Data source
 
-See `../_common/data-source-rules.md` for how deepKPI is reached and the canonical
-inventory of deepKPI operations. This workflow uses `query_company_id`,
+Read `../_common/data-source-rules.md` before the first deepKPI call. It says why these
+skills use deepKPI, what to do when deepKPI lacks a figure or does not cover the company,
+and which deepKPI operations exist. This workflow uses `query_company_id`,
 `get_company_summary`, `get_company_segments`, and `company_summary_search`.
 
 `query_company_id` resolves **name / brand → `company_id`** (SEC CIK for US issuers).
@@ -57,8 +58,9 @@ ticker.
    canonical answer to "what do they do?", "describe the business", "how do they
    make money at a high level?", etc.
 
-Do **not** substitute web summaries or training-data descriptions when this endpoint
-is available.
+Give the narrative this tool returns. It draws from the company's latest 10-K, the
+company's own account of its business as filed with the SEC. A description recalled
+from memory or found on the web may be out of date or second-hand.
 
 ### Segments, geographies, how they break out the business
 

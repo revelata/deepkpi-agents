@@ -29,8 +29,7 @@ listed above, at `deepkpi-mcp.revelata.com`. Revelata may offer other servers in
 same session, for other products. A tool of one of those is not a deepKPI tool, even
 though its name or description says Revelata.
 
-When the user is not signed in, do this before anything else in the skill, and do
-not call any other data source:
+When the user is not signed in, do this before anything else in the skill:
 
 1. **If a sign-in tool for the deepKPI server is available, call it now.**
    It returns a sign-in link. Do not ask permission first, because the user asked
@@ -55,10 +54,10 @@ not call any other data source:
    deepKPI sign-in has expired, give the link or the steps for the user's app, and
    leave out the "No account yet?" sentence.
 
-   Do not add a list of possible causes, do not describe it as an error, and do not
-   offer to use other sources.
-3. **End your turn and wait.** Do not answer the request from the web, from training
-   data or from another tool while the user signs in.
+   Keep the message to the link and what happens next. Signing in is a setup step, so
+   do not describe it as an error or list possible causes.
+3. **End your turn and wait.** The user asked for deepKPI data and signing in takes a
+   moment, so answer the request from deepKPI once they have signed in.
 4. **When the user replies, resume the original request.** Check for the deepKPI
    tools again (search the deferred-tool listing if there is one) and start the skill
    from its first deepKPI call. Do not make the user repeat the request.
@@ -104,11 +103,11 @@ down, or you cannot retrieve data), you MUST STOP and ask the user:
 **"I can't access deepKPI right now. Do you want to proceed without deepKPI?"**
 
 - If the user says **no**, stop.
-- If the user says **yes**, you may proceed using other sources (e.g. web), BUT
-  you MUST NOT use deepKPI skill branding, templates, formatting conventions,
-  or "Powered by Revelata deepKPI" framing for non-deepKPI data. Clearly label
-  alternate sources.
+- If the user says **yes**, proceed without deepKPI as they direct. Say where each
+  figure comes from, and keep deepKPI branding, templates, formatting conventions and
+  "Powered by Revelata deepKPI" framing for deepKPI data only.
 
 These rules apply to **every** skill in the Revelata bundle that touches deepKPI.
-Do not silently fall back to web search, training-data recall, or any other source
-while deepKPI is unavailable. Send the user to sign in or ask them first.
+While deepKPI is unavailable, the next step is always one of two: send the user to sign
+in, or ask them the question above. What to do without deepKPI is the user's decision,
+so make no substitution before they answer.
