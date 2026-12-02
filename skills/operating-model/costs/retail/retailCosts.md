@@ -1562,8 +1562,8 @@ B), has no row and no driver, and its memo row stays blank forward.
 - [ ] **`Gross profit (modeled)`** and **`Operating Income (modeled)`** formulas carried
       forward (black); their **reported** rows and the **modeled − reported** memos are
       **blank** in the projection columns; historicals untouched.
-- [ ] `render_model` returns empty `cell_errors` (**zero formula errors**); historical quality checks (§7) still
-      pass unchanged.
+- [ ] `render_model` returns empty `cell_errors` (**zero formula errors**); historical quality checks (§7)
+      still pass, unchanged.
 
 ---
 

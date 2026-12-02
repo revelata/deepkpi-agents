@@ -30,7 +30,7 @@ tool has no substitute: the workbook is never produced by any other means.
 
 | Field | Value |
 |---|---|
-| `plugin_version` | `1.2.1` |
+| `plugin_version` | `1.2.2` |
 | `schema_version` | `1.0.0` |
 
 Write both into `model.json` exactly as given here. `plugin_version` selects the copy
@@ -84,7 +84,7 @@ The document describes one worksheet as five **sections** in a fixed sheet order
 ```json
 {
   "schema_version": "1.0.0",
-  "plugin_version": "1.2.1",
+  "plugin_version": "1.2.2",
   "company": {"company_id": "<SEC CIK>", "name": "<registrant name>", "ticker": "<ticker>"},
   "timeline": {
     "hist": [2022, 2023, 2024, 2025],

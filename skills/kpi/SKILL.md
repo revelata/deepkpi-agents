@@ -6,10 +6,10 @@ description: >
   unit-level KPIs (paying users, store counts, same-store sales, ASP, ARPU,
   deliveries), income statement, balance sheet, or cash flow data. Triggers include
   "pull data for", "get historicals for", "find the KPI", "what does deepKPI have
-  on", naked KPI names (user has search intent), or modeling tasks that need 
-  structured time series. For verbatim filing text, MD&A quotes, full filing markdown, 
-  or "what did they say", use the filing skill. For what a company does, 
-  segment/geography breakdowns, or thematic "who does X?" lists, use the 
+  on", naked KPI names (user has search intent), or modeling tasks that need
+  structured time series. For verbatim filing text, MD&A quotes, full filing markdown,
+  or "what did they say", use the filing skill. For what a company does,
+  segment/geography breakdowns, or thematic "who does X?" lists, use the
   company-summary skill instead.
   Always use before analyzing or projecting on KPIs. After in-chat KPI tables, end
   with a bold Excel (.xlsx) offer unless the user asked for a file or declined.
@@ -140,8 +140,8 @@ Before concluding "this KPI is not in deepKPI", run the four-variant search
 exhaustion check in
 `../_common/deepkpi-coverage-gaps.md` (the metric as phrased, a synonym, the
 parent metric, the segment- or geography-level variant), testing any close
-`list_kpis` candidate with a `search_kpis` call before concluding. A single
-pass that finds nothing is not a confirmed gap: deepKPI often structures a
+`list_kpis` candidate with a `search_kpis` call before concluding. A
+single pass that finds nothing is not a confirmed gap: deepKPI often structures a
 metric at a different period or level than the one asked for (a half-year
 figure where a quarter was requested, a segment line where a total was), and
 one more query usually finds it.

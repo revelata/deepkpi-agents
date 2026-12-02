@@ -153,7 +153,7 @@ Read `references/html-template.md` in this folder for the complete HTML/CSS/JS t
 
 The report structure includes:
 
-- Header link label: **\"Analysis Pressure Test (GitHub)\"**
+- Header label: **\"Analysis Pressure Test\"** (plain text, not a link)
 - Title: \"[Company] ([Ticker]): Pressure-Testing the [Firm] [Action]\"
 
 ## Step 7: Double-check the draft HTML (mandatory)

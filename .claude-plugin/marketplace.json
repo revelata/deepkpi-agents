@@ -10,7 +10,7 @@
         {
             "name": "revelata",
             "source": "./",
-            "description": "Equity research and fundamental analysis skills powered by Revelata deepKPI.",
+            "description": "Equity research and fundamental analysis skills powered by Revelata deepKPI. HTML reports carry Revelata branding and links.",
             "skills": "./skills"
         }
     ]
