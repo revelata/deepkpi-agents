@@ -7,7 +7,7 @@ description: >
   the filing document to work with, "give me the 10-K", "what did they say", exact
   wording, or sections as markdown — NOT structured KPI time series (use the kpi
   skill for that). MUST call list_sec_filing_markdowns (free) then
-  get_sec_filing_markdown (10 credits) before any web/SEC.gov search. For excerpt
+  get_sec_filing_markdown (10 credits). For excerpt
   answers, lead with blockquoted contiguous text; do not paraphrase as quotes.
   Triggers: "full filing", "filing markdown", "quote the filing", "MD&A", "risk
   factors", "show me the 10-K", "verbatim", "management said".
@@ -25,8 +25,9 @@ skill instead.
 
 ## Data source
 
-See `../_common/data-source-rules.md` for how deepKPI is reached and the canonical
-inventory of deepKPI operations. This workflow uses `query_company_id`,
+Read `../_common/data-source-rules.md` before the first deepKPI call. It says why these
+skills use deepKPI, what to do when deepKPI lacks a figure or does not cover the company,
+and which deepKPI operations exist. This workflow uses `query_company_id`,
 `list_sec_filing_markdowns`, and `get_sec_filing_markdown`.
 
 If the deepKPI tools are missing, the user is not signed in: follow section 1 of
@@ -36,10 +37,9 @@ If the deepKPI tools are missing, the user is not signed in: follow section 1 of
 
 Read `../_common/connection-failure.md` before telling the user anything about
 a failure. If the user is not signed in to deepKPI, send them to sign in (its
-section 1); never answer that with an error. If deepKPI is down, STOP and ask
-before falling back. Until
-the user opts in, **do not** use the web as a workaround for text that
-`get_sec_filing_markdown` would cover.
+section 1); never answer that with an error. If deepKPI is down, STOP and ask.
+Filing text found by a web search can vary from one attempt to the next and may not
+be the filing's own wording, so going ahead without deepKPI is the user's decision.
 
 ## SEC filing text — source hierarchy (non-negotiable)
 
@@ -53,19 +53,19 @@ source.
 1. **`list_sec_filing_markdowns`** — **free** (0 credits). Use it to pick the right
    `acc_no` / `seq_no` / form when the user didn't specify them exactly.
 2. **`get_sec_filing_markdown`** — **10 credits per call**. This is the intended way
-   to get machine-readable filing text for quoting. **Do not avoid this tool to
-   save credits** by browsing the web instead. If credits may be insufficient, say
-   so and ask whether to proceed (or which filing to prioritize).
-3. **Only if step 1–2 fail** after a genuine attempt, OR the user explicitly authorizes
-   non-deepKPI sources: follow **Hard stop** above, then you may use web/SEC.gov —
-   clearly labeled.
+   to get machine-readable filing text for exact quoting. The credits are a cost the
+   user expects. If credits may be insufficient, say so and ask whether to proceed
+   (or which filing to prioritize).
+3. **If steps 1–2 fail** after a genuine attempt, follow **Hard stop** above.
 
-**Explicit prohibitions (while deepKPI is available and the user has not opted out):**
+**What a filing answer is made of:**
 
-- Do **not** open SEC.gov, full-text search EDGAR, or use generic web search to
-  substitute for `get_sec_filing_markdown`.
-- Do **not** answer from memory, training data, or news articles for "what the
-  filing says" — pull markdown and quote it.
+- The text comes from `get_sec_filing_markdown`, for the reasons in
+  `../_common/data-source-rules.md`.
+- "What the filing says" is answered by retrieving the markdown and quoting it. Wording
+  recalled from memory or training data, or copied from a web page, may be paraphrased,
+  cut short or taken from a different filing, and nothing marks which. That is not a
+  quote the user can rely on.
 
 **Credit transparency (say this when relevant):** Listing filings is free; retrieving
 filing markdown costs **10 credits** per document pull. The correct behavior is to
@@ -146,7 +146,11 @@ only asked for numbers.
 
 ## Common failure modes
 
-- **Web first**: Browsing SEC.gov before calling `get_sec_filing_markdown`.
+- **Web search first**: Reaching for a web search, whose results vary from one attempt
+  to the next, when `list_sec_filing_markdowns` and `get_sec_filing_markdown` return
+  the filing text directly.
+- **Answering before retrieving**: Describing what a filing says before calling
+  `get_sec_filing_markdown`.
 - **Paraphrase as quote**: Summarizing filing language without blockquoted source text.
 - **Wrong `seq_no`**: Listing returns multiple documents per accession; confirm the
   intended exhibit/main document.

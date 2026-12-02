@@ -39,8 +39,9 @@ counterpart in the whole-company set, that's the signal to go deeper.
 
 ## Data source
 
-See `../_common/data-source-rules.md` for how deepKPI is reached and the canonical
-inventory of deepKPI operations.
+Read `../_common/data-source-rules.md` before the first deepKPI call. It says why these
+skills use deepKPI, what to do when deepKPI lacks a figure or does not cover the company,
+and which deepKPI operations exist.
 
 ## If deepKPI access fails
 
@@ -104,8 +105,8 @@ Run all deepKPI calls in parallel wherever possible to save time.
 
 ### Step 1: Build the target's KPI-enriched fingerprint
 
-This is the foundation everything else builds on. Pull it from deepKPI — do not use general
-knowledge for specific metrics.
+This is the foundation everything else builds on. Pull it from deepKPI: the user expects to
+trace each metric to its exact place in a filing.
 
 **Calls:** `query_company_id` → `get_company_summary` → `get_company_segments` → `list_kpis`
 → `search_kpis` (for each segment's signature metrics)

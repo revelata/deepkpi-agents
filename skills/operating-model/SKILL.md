@@ -30,10 +30,10 @@ The workbook is rendered and audited by **`render_model`**, a tool of the connec
 deepKPI server (**Build mechanics**; `render-tool.md`). In this skill "the server" and
 "the renderer" mean that tool, and "the document" is the JSON it renders.
 
-**The sole data source for all figures is deepKPI.** Do not use training
-knowledge, analyst reports, or any other source for financial figures. Every
-number that eventually lands in the workbook must trace back to a deepKPI call
-(enforced by the sub-skills).
+**Every figure that lands in the workbook comes from a deepKPI call, or is derived
+from figures that do, and can be traced to its deepKPI source** (the sub-skills
+enforce this), for the reasons in `../_common/data-source-rules.md`. A figure that
+cannot be traced that way does not go into the workbook.
 
 ## GOLDEN RULES (non-negotiable — read before every build)
 
@@ -401,8 +401,9 @@ the same release.
 
 ## Data source
 
-See `../_common/data-source-rules.md` for how deepKPI is reached and the
-canonical inventory of deepKPI operations. This skill uses `query_company_id`
+Read `../_common/data-source-rules.md` before the first deepKPI call. It says why these
+skills use deepKPI, what to do when deepKPI lacks a figure or does not cover the company,
+and which deepKPI operations exist. This skill uses `query_company_id`
 (to resolve the company) and `list_kpis` (to discover the full, shared KPI
 inventory once); the `industry-classification` sub-skill it invokes at Step 1.2
 uses `get_company_summary` once; the `guidance` sub-skill it invokes at Step 3.5
@@ -545,8 +546,8 @@ and which KPI names map to each of the five sections. **Retain this inventory in
 context as the shared KPI map** and pass it to every sub-skill in Step 4.
 
 If `list_kpis` returns nothing or fails, follow `../_common/connection-failure.md`
-(STOP and ask) — do not silently fall back to per-section discovery or other
-sources.
+(STOP and ask). The build needs the full inventory, so it does not continue on
+per-section discovery.
 
 **Which filing a historical value comes from.** A series' points are each taken from
 some filing, and an issuer may present the same year differently in a later one: a

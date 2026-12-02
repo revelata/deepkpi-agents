@@ -19,10 +19,11 @@ description: >
 
 # kpi
 
-**The sole data source for all historical financial and operational metrics is
-deepKPI.** Do not use LLM's training knowledge, analyst reports, or any other
-source for specific financial figures. Every number in the output must trace back
-to a deepKPI call.
+**Every historical financial and operational figure in the output comes from a
+deepKPI call, or is derived from figures that do, and can be traced to its deepKPI
+source**, for the reasons in `../_common/data-source-rules.md`. A figure that cannot
+be traced that way is not ready to show. Where deepKPI has no figure, the output
+says so in that figure's place.
 
 **SEC filing language (quotes, MD&A, full filing markdown):** use the `filing`
 skill — not this one.
@@ -33,8 +34,9 @@ the `company-summary` skill (`get_company_summary`, `get_company_segments`,
 
 ## Data source
 
-See `../_common/data-source-rules.md` for how deepKPI is reached and the canonical
-inventory of deepKPI operations. The KPI workflow
+Read `../_common/data-source-rules.md` before the first deepKPI call. It says why these
+skills use deepKPI, what to do when deepKPI lacks a figure or does not cover the company,
+and which deepKPI operations exist. The KPI workflow
 uses `query_company_id`, `list_kpis`, and `search_kpis`.
 
 For known structured-KPI gaps (quarter vs. half-year period
@@ -134,8 +136,8 @@ A typical request needs 2–4 separate searches.
 
 ### Search exhaustion — required before declaring a KPI absent
 
-Before concluding "this KPI is not in deepKPI" and falling back to a
-non-deepKPI source, run the four-variant search exhaustion check in
+Before concluding "this KPI is not in deepKPI", run the four-variant search
+exhaustion check in
 `../_common/deepkpi-coverage-gaps.md` (the metric as phrased, a synonym, the
 parent metric, the segment- or geography-level variant), testing any close
 `list_kpis` candidate with a `search_kpis` call before concluding. A single
@@ -145,9 +147,9 @@ figure where a quarter was requested, a segment line where a total was), and
 one more query usually finds it.
 
 When the gap is real, document what was searched in the audit table:
-`tried [variant1, variant2, variant3, variant4], not in deepKPI,
-fallback to SEC URL`. A bare "not in deepKPI" is a defect — without
-the search log, a reviewer cannot tell whether the fallback is justified.
+`tried [variant1, variant2, variant3, variant4], not in deepKPI structured
+series, read from filing text`. A bare "not in deepKPI" is a defect — without
+the search log, a reviewer cannot tell whether the gap is real.
 
 ### 4. Handle gaps
 
